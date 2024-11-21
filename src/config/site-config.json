@@ -8,18 +8,18 @@
     "description": "Empowering businesses with innovative technology solutions. We transform ideas into powerful digital realities.",
     "contact": {
       "email": {
-        "primary": "contact@innovent.com",
+        "primary": "contact@innoventsystems.com",
         "support": "support@innoventsystems.com"
       },
       "phone": {
-        "primary": "+1 (234) 567-890",
-        "support": "+1 (234) 567-891"
+        "primary": "+1 (801) 893-1240",
+        "support": "+1 (801) 893-1240"
       },
       "address": {
-        "street": "123 Innovation Street",
-        "city": "Tech Valley",
-        "state": "CA",
-        "zip": "94043",
+        "street": "2004 Guntersville Bnd",
+        "city": "Leander",
+        "state": "TX",
+        "zip": "78641",
         "country": "United States"
       }
     },
@@ -40,6 +40,7 @@
     "services": [
       { "name": "Web Development" },
       { "name": "Mobile Development" },
+      { "name": "Back End Development" },
       { "name": "Cloud Solutions" },
       { "name": "UI/UX Design" },
       { "name": "Consulting" },
