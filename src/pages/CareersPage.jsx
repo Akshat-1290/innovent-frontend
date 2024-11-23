@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
-import { Search, MapPin, Building2, Clock, Briefcase } from "lucide-react"
+import { Search, MapPin, Building2, Clock, Briefcase, ChevronDown, ChevronUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import JobApplicationModal from "@/components/JobApplicationModal"
 import { toast } from "react-hot-toast"
@@ -11,6 +11,7 @@ export default function CareersPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [jobListings, setJobListings] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+  const [expandedJobs, setExpandedJobs] = useState({})
 
   useEffect(() => {
     fetchJobListings()
@@ -18,7 +19,7 @@ export default function CareersPage() {
 
   const fetchJobListings = async () => {
     try {
-      const response = await fetch('https://innoventsystembackend.onrender.com/api/job-listings')
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/job-listings`)
       const data = await response.json()
       setJobListings(data)
     } catch (error) {
@@ -27,6 +28,13 @@ export default function CareersPage() {
     } finally {
       setIsLoading(false)
     }
+  }
+
+  const toggleJobExpansion = (jobId) => {
+    setExpandedJobs(prev => ({
+      ...prev,
+      [jobId]: !prev[jobId]
+    }))
   }
 
   if (isLoading) {
@@ -127,31 +135,60 @@ export default function CareersPage() {
                       </div>
                     </div>
                   </div>
-                  <Button
-                    onClick={() => {
-                      setSelectedJob(job)
-                      setIsModalOpen(true)
-                    }}
-                    className="bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white px-6 py-2 rounded-lg transition-all duration-300"
+                  <div className="flex items-center gap-3">
+                    <Button
+                      onClick={() => toggleJobExpansion(job._id)}
+                      variant="ghost"
+                      className="text-gray-400 hover:text-black flex items-center gap-2"
+                    >
+                      {expandedJobs[job._id] ? (
+                        <>
+                          <ChevronUp className="w-4 h-4" />
+                          Hide Details
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="w-4 h-4" />
+                          View Details
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        setSelectedJob(job)
+                        setIsModalOpen(true)
+                      }}
+                      className="bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white px-6 py-2 rounded-lg transition-all duration-300"
+                    >
+                      Apply Now
+                    </Button>
+                  </div>
+                </div>
+
+                {expandedJobs[job._id] && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.3 }}
+                    className="mt-6 border-t border-white/10 pt-6"
                   >
-                    Apply Now
-                  </Button>
-                </div>
+                    <div>
+                      <p className="text-gray-400 mb-4">{job.description}</p>
 
-                <div className="mt-4">
-                  <p className="text-gray-400 mb-4">{job.description}</p>
-
-                  {job.sections?.map((section, index) => (
-                    <div key={index} className="mt-4">
-                      <h4 className="text-white font-semibold mb-2">{section.title}:</h4>
-                      <ul className="list-disc list-inside text-gray-400 space-y-1">
-                        {section.points.map((point, pointIndex) => (
-                          <li key={pointIndex}>{point}</li>
-                        ))}
-                      </ul>
+                      {job.sections?.map((section, index) => (
+                        <div key={index} className="mt-4">
+                          <h4 className="text-white font-semibold mb-2">{section.title}:</h4>
+                          <ul className="list-disc list-inside text-gray-400 space-y-1">
+                            {section.points.map((point, pointIndex) => (
+                              <li key={pointIndex}>{point}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </motion.div>
+                )}
               </motion.div>
             ))}
 

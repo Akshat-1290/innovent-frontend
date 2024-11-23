@@ -8,12 +8,12 @@
     "description": "Empowering businesses with innovative technology solutions. We transform ideas into powerful digital realities.",
     "contact": {
       "email": {
-        "primary": "contact@innoventsystems.com",
+        "primary": "contact@innovent.com",
         "support": "support@innoventsystems.com"
       },
       "phone": {
         "primary": "+1 (801) 893-1240",
-        "support": "+1 (801) 893-1240"
+        "support": "+1 (479) 308-8374"
       },
       "address": {
         "street": "2004 Guntersville Bnd",
@@ -40,7 +40,6 @@
     "services": [
       { "name": "Web Development" },
       { "name": "Mobile Development" },
-      { "name": "Back End Development" },
       { "name": "Cloud Solutions" },
       { "name": "UI/UX Design" },
       { "name": "Consulting" },

@@ -10,7 +10,7 @@ export function useSiteConfig() {
   useEffect(() => {
     const fetchAndCompareConfig = async () => {
       try {
-        const response = await fetch("https://innoventsystembackend.onrender.com/api/site-config")
+        const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/site-config`)
         const dbConfig = await response.json()
 
         if (dbConfig) {
@@ -42,7 +42,6 @@ export function useSiteConfig() {
           if (hasChanges(defaultConfig, dbConfigWithoutMongo)) {
             console.log('Config differences detected, updating...')
             setConfig(dbConfigWithoutMongo)
-            toast.success('Configuration updated from server')
           }
         }
       } catch (error) {

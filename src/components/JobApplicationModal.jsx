@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { toast } from 'react-hot-toast'
 import PhoneInput from 'react-phone-input-2'
 import 'react-phone-input-2/lib/style.css'
+import { useNavigate } from "react-router-dom"
 
 const formSchema = z.object({
   firstName: z.string().min(2, "First name must be at least 2 characters"),
@@ -18,6 +19,7 @@ const formSchema = z.object({
 })
 
 export default function JobApplicationModal({ isOpen, onClose, job }) {
+  const navigate = useNavigate()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [selectedFile, setSelectedFile] = useState(null)
 
@@ -69,7 +71,7 @@ export default function JobApplicationModal({ isOpen, onClose, job }) {
       }
 
       // Then submit the application with the file URL
-      const response = await fetch('https://innoventsystembackend.onrender.com/api/job-applications', {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/job-applications`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -78,7 +80,7 @@ export default function JobApplicationModal({ isOpen, onClose, job }) {
           ...data,
           jobId: job._id,
           jobTitle: job.title,
-          resume: fileData.link // Store the file.io download link
+          resume: fileData.link
         }),
       })
 
@@ -88,10 +90,24 @@ export default function JobApplicationModal({ isOpen, onClose, job }) {
         throw new Error(result.message || 'Something went wrong')
       }
 
-      toast.success('Application submitted successfully!')
+      toast.success('Thank you for your application! We will review it and get back to you soon.', {
+        duration: 3000,
+        style: {
+          background: '#1F2937',
+          color: '#fff',
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+          padding: '16px',
+          fontSize: '16px',
+        },
+      });
       reset()
       setSelectedFile(null)
       onClose()
+
+      // Wait for 3 seconds then redirect
+      setTimeout(() => {
+        navigate('/')
+      }, 3000)
     } catch (error) {
       console.error("Error submitting application:", error)
       toast.error('Failed to submit application. Please try again.')

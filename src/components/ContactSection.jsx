@@ -8,6 +8,7 @@ import { toast } from 'react-hot-toast';
 import PhoneInput from 'react-phone-input-2'
 import 'react-phone-input-2/lib/style.css'
 import { useConfig } from "@/hooks/useConfig"
+import { useNavigate } from "react-router-dom"
 
 // Form validation schema
 const formSchema = z.object({
@@ -20,6 +21,7 @@ const formSchema = z.object({
 
 export default function ContactSection() {
   const config = useConfig()
+  const navigate = useNavigate()
 
   const contactInfo = [
     {
@@ -54,7 +56,7 @@ export default function ContactSection() {
 
   const onSubmit = async (data) => {
     try {
-      const response = await fetch('https://innoventsystembackend.onrender.com/api/contacts', {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/contacts`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -68,11 +70,35 @@ export default function ContactSection() {
         throw new Error(result.message || 'Something went wrong');
       }
 
-      toast.success('Message sent successfully!');
+      toast.success('Thank you for your message! We will get back to you soon.', {
+        duration: 3000,
+        style: {
+          background: '#1F2937',
+          color: '#fff',
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+          padding: '16px',
+          fontSize: '16px',
+        },
+      });
+
       reset();
+
+      // Wait for 3 seconds then redirect
+      setTimeout(() => {
+        navigate('/');
+      }, 3000);
     } catch (error) {
       console.error("Error submitting form:", error);
-      toast.error('Failed to send message. Please try again.');
+      toast.error('Failed to send message. Please try again.', {
+        duration: 4000,
+        style: {
+          background: '#1F2937',
+          color: '#fff',
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+          padding: '16px',
+          fontSize: '16px',
+        },
+      });
     }
   }
 

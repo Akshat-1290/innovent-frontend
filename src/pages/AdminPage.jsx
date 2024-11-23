@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
-import { useNavigate } from "react-router-dom"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { toast } from "react-hot-toast"
-import { Lock, LogOut, Mail, Phone, Building2, Calendar, FileText, User, Plus, Edit, Trash2, Save, X } from "lucide-react"
+import { Lock, Mail, Phone, Building2, Calendar, FileText, User, Plus, Edit, Trash2, Save, X } from "lucide-react"
 import siteConfig from '@/config/site-config.json'
 
 export default function AdminPage() {
@@ -15,7 +14,6 @@ export default function AdminPage() {
   const [applications, setApplications] = useState([])
   const [quotes, setQuotes] = useState([])
   const [activeTab, setActiveTab] = useState("contacts")
-  const navigate = useNavigate()
   const [jobListings, setJobListings] = useState([])
   const [isEditingJob, setIsEditingJob] = useState(false)
   const [editingJobId, setEditingJobId] = useState(null)
@@ -34,8 +32,6 @@ export default function AdminPage() {
   })
   const [siteConfiguration, setSiteConfiguration] = useState(siteConfig)
   const [isEditingSiteConfig, setIsEditingSiteConfig] = useState(false)
-  const [selectedConfigSection, setSelectedConfigSection] = useState(null)
-  const [editedValue, setEditedValue] = useState("")
 
   useEffect(() => {
     const authStatus = localStorage.getItem("adminAuth")
@@ -50,7 +46,7 @@ export default function AdminPage() {
     setIsLoading(true)
 
     try {
-      const response = await fetch("https://innoventsystembackend.onrender.com/api/admin/login", {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -76,21 +72,14 @@ export default function AdminPage() {
     }
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem("adminAuth")
-    setIsAuthenticated(false)
-    navigate("/admin")
-    toast.success("Logged out successfully")
-  }
-
   const fetchData = async () => {
     try {
       const [contactsRes, applicationsRes, quotesRes, jobListingsRes, siteConfigRes] = await Promise.all([
-        fetch("https://innoventsystembackend.onrender.com/api/admin/contacts"),
-        fetch("https://innoventsystembackend.onrender.com/api/admin/applications"),
-        fetch("https://innoventsystembackend.onrender.com/api/admin/quotes"),
-        fetch("https://innoventsystembackend.onrender.com/api/job-listings"),
-        fetch("https://innoventsystembackend.onrender.com/api/site-config")
+        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/contacts`),
+        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/applications`),
+        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/quotes`),
+        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/job-listings`),
+        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/site-config`)
       ])
 
       const [contactsData, applicationsData, quotesData, jobListingsData, siteConfigData] = await Promise.all([
@@ -117,7 +106,7 @@ export default function AdminPage() {
 
   const handleCreateJob = async () => {
     try {
-      const response = await fetch("https://innoventsystembackend.onrender.com/api/admin/job-listings", {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/job-listings`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -155,7 +144,7 @@ export default function AdminPage() {
 
   const handleUpdateJob = async () => {
     try {
-      const response = await fetch(`https://innoventsystembackend.onrender.com/api/admin/job-listings/${editingJobId}`, {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/job-listings/${editingJobId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -196,7 +185,7 @@ export default function AdminPage() {
     if (!window.confirm("Are you sure you want to delete this job listing?")) return
 
     try {
-      const response = await fetch(`https://innoventsystembackend.onrender.com/api/admin/job-listings/${id}`, {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/job-listings/${id}`, {
         method: "DELETE",
       })
 
@@ -239,7 +228,7 @@ export default function AdminPage() {
 
   const handleUpdateSiteConfig = async () => {
     try {
-      const response = await fetch("https://innoventsystembackend.onrender.com/api/admin/site-config", {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/site-config`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -255,7 +244,6 @@ export default function AdminPage() {
 
       toast.success("Site configuration updated successfully")
       setIsEditingSiteConfig(false)
-      setSelectedConfigSection(null)
     } catch (error) {
       console.error("Error updating site config:", error)
       toast.error("Failed to update site configuration")
@@ -908,6 +896,164 @@ export default function AdminPage() {
                       </div>
                     </div>
 
+                                        {/* Contact Information Section */}
+                                        <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10 mt-6"
+                    >
+                      <h3 className="text-xl font-semibold text-white mb-4">Contact Information</h3>
+                      <div className="grid md:grid-cols-2 gap-6">
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-300 mb-1">Primary Email</label>
+                            <input
+                              type="email"
+                              value={siteConfiguration.company.contact.email.primary}
+                              onChange={(e) => updateConfigValue('company.contact.email.primary', e.target.value)}
+                              disabled={!isEditingSiteConfig}
+                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-300 mb-1">Support Email</label>
+                            <input
+                              type="email"
+                              value={siteConfiguration.company.contact.email.support}
+                              onChange={(e) => updateConfigValue('company.contact.email.support', e.target.value)}
+                              disabled={!isEditingSiteConfig}
+                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-300 mb-1">Primary Phone</label>
+                            <input
+                              type="tel"
+                              value={siteConfiguration.company.contact.phone.primary}
+                              onChange={(e) => updateConfigValue('company.contact.phone.primary', e.target.value)}
+                              disabled={!isEditingSiteConfig}
+                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-300 mb-1">Support Phone</label>
+                            <input
+                              type="tel"
+                              value={siteConfiguration.company.contact.phone.support}
+                              onChange={(e) => updateConfigValue('company.contact.phone.support', e.target.value)}
+                              disabled={!isEditingSiteConfig}
+                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-300 mb-1">Street Address</label>
+                            <input
+                              type="text"
+                              value={siteConfiguration.company.contact.address.street}
+                              onChange={(e) => updateConfigValue('company.contact.address.street', e.target.value)}
+                              disabled={!isEditingSiteConfig}
+                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-300 mb-1">City</label>
+                            <input
+                              type="text"
+                              value={siteConfiguration.company.contact.address.city}
+                              onChange={(e) => updateConfigValue('company.contact.address.city', e.target.value)}
+                              disabled={!isEditingSiteConfig}
+                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-sm font-medium text-gray-300 mb-1">State</label>
+                              <input
+                                type="text"
+                                value={siteConfiguration.company.contact.address.state}
+                                onChange={(e) => updateConfigValue('company.contact.address.state', e.target.value)}
+                                disabled={!isEditingSiteConfig}
+                                className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-300 mb-1">ZIP Code</label>
+                              <input
+                                type="text"
+                                value={siteConfiguration.company.contact.address.zip}
+                                onChange={(e) => updateConfigValue('company.contact.address.zip', e.target.value)}
+                                disabled={!isEditingSiteConfig}
+                                className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-300 mb-1">Country</label>
+                            <input
+                              type="text"
+                              value={siteConfiguration.company.contact.address.country}
+                              onChange={(e) => updateConfigValue('company.contact.address.country', e.target.value)}
+                              disabled={!isEditingSiteConfig}
+                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+
+                    {/* Social Media Links Section */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10 mt-6"
+                    >
+                      <h3 className="text-xl font-semibold text-white mb-4">Social Media Links</h3>
+                      <div className="grid md:grid-cols-2 gap-6">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-300 mb-1">Facebook</label>
+                          <input
+                            type="url"
+                            value={siteConfiguration.company.social.facebook}
+                            onChange={(e) => updateConfigValue('company.social.facebook', e.target.value)}
+                            disabled={!isEditingSiteConfig}
+                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-300 mb-1">Twitter</label>
+                          <input
+                            type="url"
+                            value={siteConfiguration.company.social.twitter}
+                            onChange={(e) => updateConfigValue('company.social.twitter', e.target.value)}
+                            disabled={!isEditingSiteConfig}
+                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-300 mb-1">LinkedIn</label>
+                          <input
+                            type="url"
+                            value={siteConfiguration.company.social.linkedin}
+                            onChange={(e) => updateConfigValue('company.social.linkedin', e.target.value)}
+                            disabled={!isEditingSiteConfig}
+                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-300 mb-1">Instagram</label>
+                          <input
+                            type="url"
+                            value={siteConfiguration.company.social.instagram}
+                            onChange={(e) => updateConfigValue('company.social.instagram', e.target.value)}
+                            disabled={!isEditingSiteConfig}
+                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                          />
+                        </div>
+                      </div>
+                    </motion.div>
+
                     {/* Navigation Section */}
                     <motion.div
                       initial={{ opacity: 0, y: 20 }}
@@ -1301,7 +1447,7 @@ export default function AdminPage() {
                                     <div key={techIndex} className="flex gap-2">
                                       <input
                                         type="text"
-                                        value={tech}
+                                        value={tech.name}
                                         onChange={(e) => {
                                           const newConfig = { ...siteConfiguration }
                                           newConfig.products[index].technologies[techIndex] = e.target.value

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import PhoneInput from 'react-phone-input-2'
 import 'react-phone-input-2/lib/style.css'
 import { toast } from 'react-hot-toast';
+import { useNavigate } from "react-router-dom"
 
 const steps = [
   {
@@ -72,6 +73,7 @@ const formSchema = z.object({
 })
 
 export default function QuoteModal({ isOpen, onClose }) {
+  const navigate = useNavigate()
   const [currentStep, setCurrentStep] = useState(1)
   const {
     register,
@@ -123,7 +125,7 @@ export default function QuoteModal({ isOpen, onClose }) {
       if (!isAllValid) return
 
       // If we are on the last step and all fields are valid, submit the form
-      const response = await fetch('https://innoventsystembackend.onrender.com/api/quotes', {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/quotes`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -137,12 +139,37 @@ export default function QuoteModal({ isOpen, onClose }) {
         throw new Error(result.message || 'Something went wrong');
       }
 
-      toast.success('Quote request submitted successfully! We will get back to you soon.');
+      // Show success message with longer duration
+      toast.success('Thank you for submitting your quote request!', {
+        duration: 3000,
+        style: {
+          background: '#1F2937',
+          color: '#fff',
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+          padding: '16px',
+          fontSize: '16px',
+        },
+      });
+
       reset();
       onClose();
+
+      // Redirect after toast duration
+      setTimeout(() => {
+        navigate('/');
+      }, 3000);
     } catch (error) {
       console.error("Error submitting form:", error);
-      toast.error('Failed to submit quote. Please try again.');
+      toast.error('Failed to submit quote. Please try again.', {
+        duration: 4000,
+        style: {
+          background: '#1F2937',
+          color: '#fff',
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+          padding: '16px',
+          fontSize: '16px',
+        },
+      });
     }
   }
 
