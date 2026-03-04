@@ -20,6 +20,8 @@ import SubscriptionPage from './pages/SubscriptionPage.jsx'
 import ServiceTrackingPage from './pages/ServiceTrackingPage.jsx'
 import ServiceApplicationsPage from './pages/ServiceApplicationsPage.jsx'
 import ServiceJobMatchesPage from './pages/ServiceJobMatchesPage.jsx'
+import SupportPage from './pages/SupportPage.jsx'
+import SupportTicketDetailPage from './pages/SupportTicketDetailPage.jsx'
 
 const router = createBrowserRouter([
   {
@@ -111,6 +113,22 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <ServiceJobMatchesPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: '/support',
+        element: (
+          <ProtectedRoute>
+            <SupportPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: '/support/:ticketId',
+        element: (
+          <ProtectedRoute>
+            <SupportTicketDetailPage />
           </ProtectedRoute>
         ),
       }

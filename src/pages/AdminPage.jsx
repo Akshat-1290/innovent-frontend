@@ -15,6 +15,7 @@ import {
   Briefcase,
   Edit,
   FolderOpen,
+  MessageSquareText,
 } from "lucide-react"
 import siteConfig from '@/config/site-config.json'
 import { useAuth } from "@/hooks/useAuth"
@@ -27,6 +28,7 @@ import AdminProfileQuestionsSection from "@/pages/admin/sections/AdminProfileQue
 import AdminUsersSection from "@/pages/admin/sections/AdminUsersSection"
 import AdminServicesSection from "@/pages/admin/sections/AdminServicesSection"
 import AdminAssetsSection from "@/pages/admin/sections/AdminAssetsSection"
+import AdminSupportSection from "@/pages/admin/sections/AdminSupportSection"
 
 const DEFAULT_PLAN_LIMIT_ITEMS = [
   { key: "jobsMatched", label: "Job Matches", limit: 0 },
@@ -108,6 +110,7 @@ const ADMIN_SECTION_TO_TAB = {
   "profile-questions": "profileQuestions",
   jobs: "jobs",
   assets: "assets",
+  support: "support",
   "site-config": "siteConfig",
 }
 
@@ -121,6 +124,7 @@ const ADMIN_TAB_TO_SECTION = {
   profileQuestions: "profile-questions",
   jobs: "jobs",
   assets: "assets",
+  support: "support",
   siteConfig: "site-config",
 }
 
@@ -134,6 +138,7 @@ const ADMIN_TAB_META = {
   profileQuestions: { label: "Profile Questions", icon: CheckCircle2 },
   jobs: { label: "Job Listings", icon: Briefcase },
   assets: { label: "Assets", icon: FolderOpen },
+  support: { label: "Support", icon: MessageSquareText },
   siteConfig: { label: "Site Config", icon: Edit },
 }
 
@@ -233,6 +238,8 @@ export default function AdminPage() {
     pathParts[0] === "admin" && pathParts[1] === "users" && pathParts[2] ? pathParts[2] : ""
   const selectedServiceUserId =
     pathParts[0] === "admin" && pathParts[1] === "services" && pathParts[2] ? pathParts[2] : ""
+  const selectedSupportTicketId =
+    pathParts[0] === "admin" && pathParts[1] === "support" && pathParts[2] ? pathParts[2] : ""
   const selectedUserView =
     pathParts[3] === "subscriptions" ? "subscriptions" : pathParts[3] === "timeline" ? "timeline" : "profile"
 
@@ -856,6 +863,8 @@ export default function AdminPage() {
   const navigateToUserSubscriptions = (userId) => navigate(`/admin/users/${userId}/subscriptions`)
   const navigateToUserTimeline = (userId) => navigate(`/admin/users/${userId}/timeline`)
   const navigateToUserServices = (userId) => navigate(`/admin/services/${userId}`)
+  const navigateToSupportList = () => navigate("/admin/support")
+  const navigateToSupportTicket = (ticketId) => navigate(`/admin/support/${ticketId}`)
 
   const handleUpdateSiteConfig = async () => {
     try {
@@ -1029,6 +1038,12 @@ export default function AdminPage() {
               navigateToUserProfile={navigateToUserProfile}
               navigateToUserServices={navigateToUserServices}
               navigateToUsersList={navigateToUsersList}
+            />
+            <AdminSupportSection
+              selectedTicketId={selectedSupportTicketId}
+              navigateToSupportList={navigateToSupportList}
+              navigateToSupportTicket={navigateToSupportTicket}
+              navigateToUserProfile={navigateToUserProfile}
             />
             <AdminAssetsSection />
             <AdminSubscriptionSection

@@ -57,7 +57,7 @@ export default function Navbar() {
             : 'bg-transparent'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[82rem] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center">
               <Link to="/" className="flex-shrink-0 flex items-center space-x-3">
@@ -100,6 +100,14 @@ export default function Navbar() {
                   className="text-white hover:text-gray-300 transition-colors duration-300"
                 >
                 Track Your Services
+                </Link>
+              )}
+              {isAuthenticated && (
+                <Link
+                  to="/support"
+                  className="text-white hover:text-gray-300 transition-colors duration-300"
+                >
+                  Support
                 </Link>
               )}
               {!isAuthenticated && (
@@ -191,6 +199,14 @@ export default function Navbar() {
                   className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
                 >
                   Services
+                </Link>
+              )}
+              {isAuthenticated && (
+                <Link
+                  to="/support"
+                  className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
+                >
+                  Support
                 </Link>
               )}
               {!isAuthenticated && (
