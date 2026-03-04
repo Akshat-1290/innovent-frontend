@@ -4,6 +4,7 @@ import { Menu, X, ChevronDown } from 'lucide-react'
 import { Button } from "@/components/ui/button"
 import QuoteModal from "./QuoteModal"
 import { useConfig } from "@/hooks/useConfig"
+import { useAuth } from "@/hooks/useAuth"
 
 const navigationItems = {
   company: {
@@ -22,6 +23,7 @@ export default function Navbar() {
   const [lastScrollY, setLastScrollY] = useState(0)
   const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false)
   const config = useConfig()
+  const { isAuthenticated, logout } = useAuth()
 
   useEffect(() => {
     const handleScroll = () => {
@@ -69,7 +71,7 @@ export default function Navbar() {
             </div>
 
             <div className="hidden md:flex md:items-center md:space-x-6">
-              <Link className="text-white hover:text-gray-300 transition-colors" to="/careers">Careers</Link>
+              <Link className="text-white text-base hover:text-gray-300 transition-colors" to="/careers">Careers</Link>
               {Object.entries(navigationItems).map(([key, section]) => (
                 <NavDropdown
                   key={key}
@@ -81,10 +83,62 @@ export default function Navbar() {
               {config.products && config.products.length > 0 && (
                 <Link
                   to="/products"
-                  className="text-gray-300 hover:text-white transition-colors duration-300"
+                  className="text-white hover:text-gray-300 transition-colors duration-300"
                 >
                   Products
                 </Link>
+              )}
+              <Link
+                to="/subscription"
+                className="text-white hover:text-gray-300 transition-colors duration-300"
+              >
+                Subscription
+              </Link>
+              {isAuthenticated && (
+                <Link
+                  to="/services"
+                  className="text-white hover:text-gray-300 transition-colors duration-300"
+                >
+                Track Your Services
+                </Link>
+              )}
+              {!isAuthenticated && (
+                <Link
+                to={"/auth/sign-up"}
+                  className="border border-violet-500 text-violet-400
+               hover:bg-violet-500 hover:text-white
+               font-medium px-5 py-2 rounded-lg
+               transition-all duration-300"
+                >
+                  Sign Up
+                </Link>
+              )}
+              {!isAuthenticated && (
+                <Link
+                  to="/auth/login"
+                  className="border border-violet-500 text-violet-400
+               hover:bg-violet-500 hover:text-white
+               font-medium px-5 py-2 rounded-lg
+               transition-all duration-300"
+                >
+                  Log In
+                </Link>
+              )}
+              {isAuthenticated && (
+                <div className="flex items-center gap-3">
+                  <Link
+                    to="/profile"
+                    className="border border-indigo-500 text-indigo-300 hover:bg-indigo-500 hover:text-white font-medium px-4 py-2 rounded-lg transition-all duration-300"
+                  >
+                    Profile
+                  </Link>
+                  <button
+                    onClick={logout}
+                    className="border border-violet-500 text-violet-400 hover:bg-violet-500 hover:text-white font-medium px-4 py-2 rounded-lg transition-all duration-300"
+                  >
+                    Logout
+                  </button>
+                </div>
               )}
               <Button
                 onClick={() => setIsQuoteModalOpen(true)}
@@ -109,7 +163,7 @@ export default function Navbar() {
         {isOpen && (
           <div className="md:hidden bg-gray-900/95 backdrop-blur-md shadow-lg border-b border-white/10">
             <div className="px-4 pt-2 pb-3 space-y-1">
-            <Link className="text-white hover:text-gray-300 transition-colors" to="/careers">Careers</Link>
+            <Link className="text-white ml-4 hover:text-gray-300 transition-colors" to="/careers">Careers</Link>
               {Object.entries(navigationItems).map(([key, section]) => (
                 <MobileNavDropdown
                   key={key}
@@ -117,6 +171,52 @@ export default function Navbar() {
                   items={section.items}
                 />
               ))}
+              {!isAuthenticated && (
+                <Link
+                  to="/auth/sign-up"
+                  className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
+                >
+                  Sign Up
+                </Link>
+              )}
+              <Link
+                to="/subscription"
+                className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
+              >
+                Subscription
+              </Link>
+              {isAuthenticated && (
+                <Link
+                  to="/services"
+                  className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
+                >
+                  Services
+                </Link>
+              )}
+              {!isAuthenticated && (
+                <Link
+                  to="/auth/login"
+                  className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
+                >
+                  Log In
+                </Link>
+              )}
+              {isAuthenticated && (
+                <Link
+                  to="/profile"
+                  className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
+                >
+                  Profile
+                </Link>
+              )}
+              {isAuthenticated && (
+                <button
+                  onClick={logout}
+                  className="w-full text-left px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
+                >
+                  Logout
+                </button>
+              )}
               <div className="pt-4">
                 <Button
                   onClick={() => setIsQuoteModalOpen(true)}
@@ -143,7 +243,7 @@ function NavDropdown({ label, items }) {
 
   return (
     <div className="relative" onMouseEnter={() => setIsOpen(true)} onMouseLeave={() => setIsOpen(false)}>
-      <button className="px-3 py-2 text-sm font-medium transition-colors inline-flex items-center text-gray-200 hover:text-white">
+      <button className="px-3 py-2 text-base font-medium transition-colors inline-flex items-center text-gray-200 hover:text-white">
         {label}
         <ChevronDown className="ml-1 h-4 w-4" />
       </button>

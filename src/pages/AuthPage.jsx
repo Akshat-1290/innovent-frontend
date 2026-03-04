@@ -1,0 +1,921 @@
+import { motion } from "framer-motion"
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+import { Button } from "@/components/ui/button"
+import { useEffect, useState } from "react"
+import { useNavigate, useParams } from "react-router-dom"
+import { toast } from "react-hot-toast"
+import { useAuth } from "@/hooks/useAuth"
+import { apiClient } from "@/lib/apiClient"
+
+export default function AuthPage() {
+  const navigate = useNavigate()
+  const { mode } = useParams()
+  const { isAuthenticated, isAuthChecking, setSession, suspension, setSuspendedState, clearSuspension } = useAuth()
+  const [isLoggingIn, setIsLoggingIn] = useState(false)
+  const [loginForm, setLoginForm] = useState({
+    email: "",
+    password: "",
+    rememberMe: true,
+  })
+  const [loginErrors, setLoginErrors] = useState({})
+  const [isSigningUp, setIsSigningUp] = useState(false)
+  const [isVerifyingSignupCode, setIsVerifyingSignupCode] = useState(false)
+  const [isResendingSignupCode, setIsResendingSignupCode] = useState(false)
+  const [signupStep, setSignupStep] = useState("register")
+  const [signupForm, setSignupForm] = useState({
+    name: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+    acceptedTerms: false,
+    verificationCode: "",
+  })
+  const [signupErrors, setSignupErrors] = useState({})
+  const [isForgotPasswordMode, setIsForgotPasswordMode] = useState(false)
+  const [forgotPasswordStep, setForgotPasswordStep] = useState("request")
+  const [forgotForm, setForgotForm] = useState({
+    email: "",
+    code: "",
+    newPassword: "",
+    confirmPassword: "",
+  })
+  const [forgotErrors, setForgotErrors] = useState({})
+  const [isSendingResetCode, setIsSendingResetCode] = useState(false)
+  const [isVerifyingResetCode, setIsVerifyingResetCode] = useState(false)
+  const [isResettingPassword, setIsResettingPassword] = useState(false)
+
+  useEffect(() => {
+    if (mode !== "login" && mode !== "sign-up") {
+      navigate("/auth/sign-up", { replace: true })
+    }
+  }, [mode, navigate])
+
+  useEffect(() => {
+    if (!isAuthChecking && isAuthenticated) {
+      navigate("/", { replace: true })
+    }
+  }, [isAuthenticated, isAuthChecking, navigate])
+
+  const activeTab = mode === "login" ? "login" : "signup"
+
+  const handleTabChange = (value) => {
+    navigate(value === "login" ? "/auth/login" : "/auth/sign-up")
+    if (value !== "login") {
+      setIsForgotPasswordMode(false)
+    }
+    if (value !== "signup") {
+      setSignupStep("register")
+    }
+  }
+
+  const toggleAuthMode = () => {
+    navigate(activeTab === "login" ? "/auth/sign-up" : "/auth/login")
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  const getPasswordError = (password) => {
+    if (!password) return "Password is required"
+    if (password.length < 8) return "Password must be at least 8 characters"
+    if (!/[A-Za-z]/.test(password)) return "Password must include at least one letter"
+    if (!/\d/.test(password)) return "Password must include at least one number"
+    return ""
+  }
+
+  const updateLoginField = (field, value) => {
+    setLoginForm((prev) => ({ ...prev, [field]: value }))
+    setLoginErrors((prev) => ({ ...prev, [field]: "" }))
+  }
+
+  const handleLogin = async (e) => {
+    e.preventDefault()
+    const { email, password } = loginForm
+    const nextErrors = {}
+
+    if (!email.trim()) nextErrors.email = "Email is required"
+    if (email.trim() && !emailRegex.test(email.trim())) nextErrors.email = "Enter a valid email address"
+    if (!password) nextErrors.password = "Password is required"
+
+    if (Object.keys(nextErrors).length > 0) {
+      setLoginErrors(nextErrors)
+      toast.error("Please fix the login form errors")
+      return
+    }
+
+    try {
+      setIsLoggingIn(true)
+      const { response, data } = await apiClient.post("/api/auth/login", {
+        email: email.trim(),
+        password,
+      })
+
+      if (!response.ok || !data.success) {
+        if (response.status === 403 && data?.code === "SUSPENDED_ACCOUNT") {
+          setSuspendedState(data)
+          setLoginErrors({ form: data?.message || "Your account is suspended" })
+          throw new Error(data?.message || "Your account is suspended")
+        }
+        const message = data.message || "Login failed"
+        if (data?.verificationRequired) {
+          setSignupForm((prev) => ({ ...prev, email: data.email || email.trim(), verificationCode: "" }))
+          setSignupStep("verify")
+          navigate("/auth/sign-up")
+          toast.error("Please verify your email before logging in")
+          return
+        }
+        if (message.toLowerCase().includes("invalid credentials")) {
+          setLoginErrors({
+            email: "Email or password is incorrect",
+            password: "Email or password is incorrect",
+          })
+        } else {
+          setLoginErrors({ form: message })
+        }
+        throw new Error(message)
+      }
+
+      setSession({ token: data.token, user: data.user, remember: loginForm.rememberMe })
+      toast.success("Logged in successfully")
+      navigate("/")
+    } catch (error) {
+      console.error("Login error:", error)
+      toast.error(error.message || "Unable to login")
+    } finally {
+      setIsLoggingIn(false)
+    }
+  }
+
+  const updateSignupField = (field, value) => {
+    setSignupForm((prev) => ({ ...prev, [field]: value }))
+    setSignupErrors((prev) => ({ ...prev, [field]: "" }))
+  }
+
+  const handleVerifySignupCode = async (e) => {
+    e.preventDefault()
+    const nextErrors = {}
+    const email = signupForm.email.trim()
+    const code = signupForm.verificationCode.trim()
+
+    if (!email) nextErrors.email = "Email is required"
+    if (email && !emailRegex.test(email)) nextErrors.email = "Enter a valid email address"
+    if (!code) nextErrors.verificationCode = "Verification code is required"
+    if (code && !/^\d{6}$/.test(code)) nextErrors.verificationCode = "Enter the 6-digit code"
+
+    if (Object.keys(nextErrors).length > 0) {
+      setSignupErrors(nextErrors)
+      return
+    }
+
+    try {
+      setIsVerifyingSignupCode(true)
+      const { response, data } = await apiClient.post("/api/auth/verify-signup-code", { email, code })
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Invalid verification code")
+      }
+
+      setSession({ token: data.token, user: data.user, remember: loginForm.rememberMe })
+      toast.success("Account verified successfully")
+      navigate("/")
+    } catch (error) {
+      console.error("Signup verification error:", error)
+      setSignupErrors((prev) => ({ ...prev, verificationCode: error.message || "Invalid or expired verification code" }))
+      toast.error(error.message || "Unable to verify code")
+    } finally {
+      setIsVerifyingSignupCode(false)
+    }
+  }
+
+  const handleResendSignupCode = async () => {
+    const email = signupForm.email.trim()
+    if (!email || !emailRegex.test(email)) {
+      setSignupErrors((prev) => ({ ...prev, email: "Enter a valid email address" }))
+      return
+    }
+
+    try {
+      setIsResendingSignupCode(true)
+      const { response, data } = await apiClient.post("/api/auth/resend-signup-code", { email })
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to resend verification code")
+      }
+      toast.success("Verification code resent")
+    } catch (error) {
+      console.error("Resend signup code error:", error)
+      toast.error(error.message || "Unable to resend verification code")
+    } finally {
+      setIsResendingSignupCode(false)
+    }
+  }
+
+  const openForgotPassword = () => {
+    setIsForgotPasswordMode(true)
+    setForgotPasswordStep("request")
+    setForgotForm({
+      email: loginForm.email || "",
+      code: "",
+      newPassword: "",
+      confirmPassword: "",
+    })
+    setForgotErrors({})
+  }
+
+  const closeForgotPassword = () => {
+    setIsForgotPasswordMode(false)
+    setForgotPasswordStep("request")
+    setForgotForm({
+      email: "",
+      code: "",
+      newPassword: "",
+      confirmPassword: "",
+    })
+    setForgotErrors({})
+  }
+
+  const updateForgotField = (field, value) => {
+    setForgotForm((prev) => ({ ...prev, [field]: value }))
+    setForgotErrors((prev) => ({ ...prev, [field]: "" }))
+  }
+
+  const handleSendResetCode = async (e) => {
+    e.preventDefault()
+    const nextErrors = {}
+    const email = forgotForm.email.trim()
+
+    if (!email) nextErrors.email = "Email is required"
+    if (email && !emailRegex.test(email)) nextErrors.email = "Enter a valid email address"
+
+    if (Object.keys(nextErrors).length > 0) {
+      setForgotErrors(nextErrors)
+      return
+    }
+
+    try {
+      setIsSendingResetCode(true)
+      const { response, data } = await apiClient.post("/api/auth/forgot-password", { email })
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Unable to send code")
+      }
+
+      setForgotPasswordStep("verify")
+      toast.success("If the email exists, a reset code has been sent")
+    } catch (error) {
+      console.error("Forgot password send code error:", error)
+      setForgotErrors({ form: error.message || "Unable to send reset code" })
+      toast.error(error.message || "Unable to send reset code")
+    } finally {
+      setIsSendingResetCode(false)
+    }
+  }
+
+  const handleVerifyResetCode = async (e) => {
+    e.preventDefault()
+    const nextErrors = {}
+    const code = forgotForm.code.trim()
+    const email = forgotForm.email.trim()
+
+    if (!email) nextErrors.email = "Email is required"
+    if (email && !emailRegex.test(email)) nextErrors.email = "Enter a valid email address"
+    if (!code) nextErrors.code = "Code is required"
+    if (code && !/^\d{6}$/.test(code)) nextErrors.code = "Enter the 6-digit code"
+
+    if (Object.keys(nextErrors).length > 0) {
+      setForgotErrors(nextErrors)
+      return
+    }
+
+    try {
+      setIsVerifyingResetCode(true)
+      const { response, data } = await apiClient.post("/api/auth/verify-reset-code", { email, code })
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Invalid code")
+      }
+
+      setForgotPasswordStep("reset")
+      toast.success("Code verified. Set your new password.")
+    } catch (error) {
+      console.error("Verify reset code error:", error)
+      setForgotErrors({ code: error.message || "Invalid or expired reset code" })
+      toast.error(error.message || "Invalid or expired reset code")
+    } finally {
+      setIsVerifyingResetCode(false)
+    }
+  }
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault()
+    const nextErrors = {}
+    const email = forgotForm.email.trim()
+    const code = forgotForm.code.trim()
+
+    if (!email) nextErrors.email = "Email is required"
+    if (email && !emailRegex.test(email)) nextErrors.email = "Enter a valid email address"
+    if (!code) nextErrors.code = "Code is required"
+    if (code && !/^\d{6}$/.test(code)) nextErrors.code = "Enter the 6-digit code"
+
+    const newPasswordError = getPasswordError(forgotForm.newPassword)
+    if (newPasswordError) nextErrors.newPassword = newPasswordError
+    if (!forgotForm.confirmPassword) nextErrors.confirmPassword = "Please confirm your new password"
+    if (
+      forgotForm.newPassword &&
+      forgotForm.confirmPassword &&
+      forgotForm.newPassword !== forgotForm.confirmPassword
+    ) {
+      nextErrors.confirmPassword = "Passwords do not match"
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setForgotErrors(nextErrors)
+      return
+    }
+
+    try {
+      setIsResettingPassword(true)
+      const { response, data } = await apiClient.post("/api/auth/reset-password", {
+        email,
+        code,
+        newPassword: forgotForm.newPassword,
+      })
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Unable to reset password")
+      }
+
+      toast.success("Password reset successful. Please log in.")
+      setLoginForm((prev) => ({ ...prev, email, password: "" }))
+      closeForgotPassword()
+    } catch (error) {
+      console.error("Reset password error:", error)
+      setForgotErrors({ form: error.message || "Unable to reset password" })
+      toast.error(error.message || "Unable to reset password")
+    } finally {
+      setIsResettingPassword(false)
+    }
+  }
+
+  const handleSignup = async (e) => {
+    e.preventDefault()
+
+    const { name, email, password, confirmPassword, acceptedTerms } = signupForm
+    const nextErrors = {}
+
+    if (!name.trim()) nextErrors.name = "Full name is required"
+    if (!email.trim()) nextErrors.email = "Email is required"
+    if (email.trim() && !emailRegex.test(email.trim())) nextErrors.email = "Enter a valid email address"
+    const passwordError = getPasswordError(password)
+    if (passwordError) nextErrors.password = passwordError
+    if (!confirmPassword) nextErrors.confirmPassword = "Confirm your password"
+    if (password && confirmPassword && password !== confirmPassword) {
+      nextErrors.confirmPassword = "Passwords do not match"
+    }
+    if (!acceptedTerms) nextErrors.acceptedTerms = "You must accept Terms and Privacy Policy"
+
+    if (Object.keys(nextErrors).length > 0) {
+      setSignupErrors(nextErrors)
+      toast.error("Please fix the sign-up form errors")
+      return
+    }
+
+    try {
+      setIsSigningUp(true)
+      const { response, data } = await apiClient.post("/api/auth/register", {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      })
+
+      if (!response.ok || !data.success) {
+        const message = data.message || "Sign up failed"
+        if (message.toLowerCase().includes("already exists")) {
+          setSignupErrors({ email: "An account with this email already exists" })
+        } else {
+          setSignupErrors({ form: message })
+        }
+        throw new Error(message)
+      }
+
+      setSignupStep("verify")
+      setSignupForm((prev) => ({ ...prev, verificationCode: "" }))
+      toast.success("Verification code sent to your email")
+    } catch (error) {
+      console.error("Signup error:", error)
+      toast.error(error.message || "Unable to create account")
+    } finally {
+      setIsSigningUp(false)
+    }
+  }
+
+  const inputClasses = "w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 transition-colors"
+  const labelClasses = "block text-sm font-medium text-gray-300 mb-2"
+  const inputErrorClasses = "w-full px-4 py-2 bg-gray-800 border border-red-500 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-colors"
+  return (
+    <div className="relative min-h-screen bg-gray-900 overflow-hidden pt-20 pb-20">
+      {/* Background Elements */}
+      <div className="absolute inset-0">
+        <div
+          className="absolute top-20 right-10 w-48 md:w-72 h-48 md:h-72 bg-gradient-to-r from-violet-500/10 to-transparent rounded-full blur-3xl animate-pulse"
+        />
+        <div
+          className="absolute bottom-20 left-10 w-64 md:w-96 h-64 md:h-96 bg-gradient-to-r from-indigo-500/10 to-transparent rounded-full blur-3xl animate-float"
+        />
+      </div>
+
+      {/* Subtle grid pattern */}
+      <div
+        className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)]"
+        style={{ backgroundSize: '50px 50px' }}
+      />
+
+      {/* Content */}
+      <div className="relative z-10 max-w-md mx-auto px-4 sm:px-6">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+        >
+          {/* Header */}
+          <div className="text-center mb-8 mt-5">
+            <h1 className="text-3xl sm:text-4xl font-bold text-white mb-2">
+              Welcome to
+              <br />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-indigo-400">
+                Innovent Systems
+              </span>
+            </h1>
+            <p className="text-gray-400 mt-4">
+              Sign in to your account or create a new one
+            </p>
+          </div>
+
+          {/* Auth Form */}
+          <div className="bg-gray-800/50 backdrop-blur-xl border border-gray-700 rounded-xl p-8">
+            {suspension?.isSuspended ? (
+              <div className="mb-5 rounded-lg border border-red-300/35 bg-red-500/10 p-4">
+                <p className="text-sm font-semibold text-red-100">Account Disabled</p>
+                <p className="text-xs text-red-100/90 mt-1">{suspension.message || "Your account is currently disabled by admin."}</p>
+                {suspension.reason ? (
+                  <p className="text-xs text-red-100/90 mt-2">Reason: {suspension.reason}</p>
+                ) : null}
+                {suspension.suspendedAt ? (
+                  <p className="text-xs text-red-100/80 mt-1">Disabled on: {new Date(suspension.suspendedAt).toLocaleString()}</p>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={clearSuspension}
+                  className="mt-3 text-xs text-red-200 underline underline-offset-2 hover:text-red-100"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+            <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
+              {/* Tabs Header */}
+              <TabsList className="grid w-full grid-cols-2 bg-gray-700 p-1 rounded-lg mb-6">
+                <TabsTrigger
+                  value="login"
+                  className="py-2 px-4 rounded-md text-sm font-medium transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white text-gray-400 hover:text-white"
+                >
+                  Log In
+                </TabsTrigger>
+                <TabsTrigger
+                  value="signup"
+                  className="py-2 px-4 rounded-md text-sm font-medium transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white text-gray-400 hover:text-white"
+                >
+                  Sign Up
+                </TabsTrigger>
+              </TabsList>
+
+              {/* Login Tab */}
+              <TabsContent value="login" className="space-y-4">
+                <motion.div
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.3 }}
+                  className="space-y-4"
+                >
+                  {!isForgotPasswordMode && (
+                    <form onSubmit={handleLogin} className="space-y-4">
+                      {loginErrors.form && <p className="text-xs text-red-400">{loginErrors.form}</p>}
+                      {/* Email Input */}
+                      <div>
+                        <label htmlFor="login-email" className={labelClasses}>
+                          Email Address
+                        </label>
+                        <input
+                          id="login-email"
+                          type="email"
+                          placeholder="Enter your email"
+                          value={loginForm.email}
+                          onChange={(e) => updateLoginField("email", e.target.value)}
+                          className={loginErrors.email ? inputErrorClasses : inputClasses}
+                        />
+                        {loginErrors.email && <p className="mt-1 text-xs text-red-400">{loginErrors.email}</p>}
+                      </div>
+
+                      {/* Password Input */}
+                      <div>
+                        <label htmlFor="login-password" className={labelClasses}>
+                          Password
+                        </label>
+                        <input
+                          id="login-password"
+                          type="password"
+                          placeholder="Enter your password"
+                          value={loginForm.password}
+                          onChange={(e) => updateLoginField("password", e.target.value)}
+                          className={loginErrors.password ? inputErrorClasses : inputClasses}
+                        />
+                        {loginErrors.password && <p className="mt-1 text-xs text-red-400">{loginErrors.password}</p>}
+                      </div>
+
+                      {/* Remember Me & Forgot Password */}
+                      <div className="flex items-center justify-between">
+                        <label className="flex items-center cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={loginForm.rememberMe}
+                            onChange={(e) => updateLoginField("rememberMe", e.target.checked)}
+                            className="w-4 h-4 bg-gray-700 border border-gray-600 rounded cursor-pointer accent-violet-500"
+                          />
+                          <span className="ml-2 text-sm text-gray-400">Remember me</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={openForgotPassword}
+                          className="text-sm text-violet-400 hover:text-violet-300 transition-colors"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+
+                      {/* Login Button */}
+                      <Button
+                        type="submit"
+                        disabled={isLoggingIn}
+                        className="w-full mt-6 bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white font-semibold py-2 rounded-lg transition-all transform hover:scale-105 disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {isLoggingIn ? "Logging in..." : "Log In"}
+                      </Button>
+                    </form>
+                  )}
+
+                  {isForgotPasswordMode && (
+                    <div className="space-y-4 rounded-lg border border-violet-500/40 bg-gray-900/50 p-4">
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm text-gray-300">
+                          {forgotPasswordStep === "request" && "Step 1: Enter your email to receive a reset code."}
+                          {forgotPasswordStep === "verify" && "Step 2: Enter the 6-digit code sent to your email."}
+                          {forgotPasswordStep === "reset" && "Step 3: Set your new password."}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={closeForgotPassword}
+                          className="text-xs text-violet-300 hover:text-violet-200"
+                        >
+                          Back to login
+                        </button>
+                      </div>
+
+                      {forgotErrors.form && <p className="text-xs text-red-400">{forgotErrors.form}</p>}
+
+                      {forgotPasswordStep === "request" && (
+                        <form onSubmit={handleSendResetCode} className="space-y-4">
+                          <div>
+                            <label htmlFor="forgot-email" className={labelClasses}>
+                              Account Email
+                            </label>
+                            <input
+                              id="forgot-email"
+                              type="email"
+                              placeholder="Enter your account email"
+                              value={forgotForm.email}
+                              onChange={(e) => updateForgotField("email", e.target.value)}
+                              className={forgotErrors.email ? inputErrorClasses : inputClasses}
+                            />
+                            {forgotErrors.email && <p className="mt-1 text-xs text-red-400">{forgotErrors.email}</p>}
+                          </div>
+                          <Button
+                            type="submit"
+                            disabled={isSendingResetCode}
+                            className="w-full mt-2 bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white font-semibold py-2 rounded-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                          >
+                            {isSendingResetCode ? "Sending code..." : "Send Reset Code"}
+                          </Button>
+                        </form>
+                      )}
+
+                      {forgotPasswordStep === "verify" && (
+                        <form onSubmit={handleVerifyResetCode} className="space-y-4">
+                          <div>
+                            <label htmlFor="verify-email" className={labelClasses}>
+                              Account Email
+                            </label>
+                            <input
+                              id="verify-email"
+                              type="email"
+                              placeholder="Enter your account email"
+                              value={forgotForm.email}
+                              onChange={(e) => updateForgotField("email", e.target.value)}
+                              className={forgotErrors.email ? inputErrorClasses : inputClasses}
+                            />
+                            {forgotErrors.email && <p className="mt-1 text-xs text-red-400">{forgotErrors.email}</p>}
+                          </div>
+                          <div>
+                            <label htmlFor="verify-code" className={labelClasses}>
+                              6-digit Code
+                            </label>
+                            <input
+                              id="verify-code"
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              placeholder="Enter verification code"
+                              value={forgotForm.code}
+                              onChange={(e) => updateForgotField("code", e.target.value.replace(/\D/g, ""))}
+                              className={forgotErrors.code ? inputErrorClasses : inputClasses}
+                            />
+                            {forgotErrors.code && <p className="mt-1 text-xs text-red-400">{forgotErrors.code}</p>}
+                          </div>
+                          <div className="flex gap-3">
+                            <Button
+                              type="button"
+                              onClick={() => setForgotPasswordStep("request")}
+                              className="w-1/2 bg-gray-700 hover:bg-gray-600 text-white"
+                            >
+                              Resend
+                            </Button>
+                            <Button
+                              type="submit"
+                              disabled={isVerifyingResetCode}
+                              className="w-1/2 bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                              {isVerifyingResetCode ? "Verifying..." : "Verify Code"}
+                            </Button>
+                          </div>
+                        </form>
+                      )}
+
+                      {forgotPasswordStep === "reset" && (
+                        <form onSubmit={handleResetPassword} className="space-y-4">
+                          <div>
+                            <label htmlFor="reset-code" className={labelClasses}>
+                              Verification Code
+                            </label>
+                            <input
+                              id="reset-code"
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={forgotForm.code}
+                              onChange={(e) => updateForgotField("code", e.target.value.replace(/\D/g, ""))}
+                              className={forgotErrors.code ? inputErrorClasses : inputClasses}
+                            />
+                            {forgotErrors.code && <p className="mt-1 text-xs text-red-400">{forgotErrors.code}</p>}
+                          </div>
+                          <div>
+                            <label htmlFor="reset-password" className={labelClasses}>
+                              New Password
+                            </label>
+                            <input
+                              id="reset-password"
+                              type="password"
+                              placeholder="Enter new password"
+                              value={forgotForm.newPassword}
+                              onChange={(e) => updateForgotField("newPassword", e.target.value)}
+                              className={forgotErrors.newPassword ? inputErrorClasses : inputClasses}
+                            />
+                            {forgotErrors.newPassword && (
+                              <p className="mt-1 text-xs text-red-400">{forgotErrors.newPassword}</p>
+                            )}
+                          </div>
+                          <div>
+                            <label htmlFor="reset-confirm-password" className={labelClasses}>
+                              Confirm New Password
+                            </label>
+                            <input
+                              id="reset-confirm-password"
+                              type="password"
+                              placeholder="Confirm new password"
+                              value={forgotForm.confirmPassword}
+                              onChange={(e) => updateForgotField("confirmPassword", e.target.value)}
+                              className={forgotErrors.confirmPassword ? inputErrorClasses : inputClasses}
+                            />
+                            {forgotErrors.confirmPassword && (
+                              <p className="mt-1 text-xs text-red-400">{forgotErrors.confirmPassword}</p>
+                            )}
+                          </div>
+                          <Button
+                            type="submit"
+                            disabled={isResettingPassword}
+                            className="w-full bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white disabled:opacity-60 disabled:cursor-not-allowed"
+                          >
+                            {isResettingPassword ? "Resetting..." : "Reset Password"}
+                          </Button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+                </motion.div>
+              </TabsContent>
+
+              {/* Sign Up Tab */}
+              <TabsContent value="signup" className="space-y-4">
+                <motion.div
+                  initial={{ opacity: 0, x: 10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.3 }}
+                  className="space-y-4"
+                >
+                  {signupStep === "register" && (
+                    <form onSubmit={handleSignup} className="space-y-4">
+                    {signupErrors.form && <p className="text-xs text-red-400">{signupErrors.form}</p>}
+                    {/* Full Name Input */}
+                    <div>
+                      <label htmlFor="signup-name" className={labelClasses}>
+                        Full Name
+                      </label>
+                      <input
+                        id="signup-name"
+                        type="text"
+                        placeholder="Enter your full name"
+                        value={signupForm.name}
+                        onChange={(e) => updateSignupField("name", e.target.value)}
+                        className={signupErrors.name ? inputErrorClasses : inputClasses}
+                      />
+                      {signupErrors.name && <p className="mt-1 text-xs text-red-400">{signupErrors.name}</p>}
+                    </div>
+
+                    {/* Email Input */}
+                    <div>
+                      <label htmlFor="signup-email" className={labelClasses}>
+                        Email Address
+                      </label>
+                      <input
+                        id="signup-email"
+                        type="email"
+                        placeholder="Enter your email"
+                        value={signupForm.email}
+                        onChange={(e) => updateSignupField("email", e.target.value)}
+                        className={signupErrors.email ? inputErrorClasses : inputClasses}
+                      />
+                      {signupErrors.email && <p className="mt-1 text-xs text-red-400">{signupErrors.email}</p>}
+                    </div>
+
+                    {/* Password Input */}
+                    <div>
+                      <label htmlFor="signup-password" className={labelClasses}>
+                        Password
+                      </label>
+                      <input
+                        id="signup-password"
+                        type="password"
+                        placeholder="Create a password"
+                        value={signupForm.password}
+                        onChange={(e) => updateSignupField("password", e.target.value)}
+                        className={signupErrors.password ? inputErrorClasses : inputClasses}
+                      />
+                      {signupErrors.password && <p className="mt-1 text-xs text-red-400">{signupErrors.password}</p>}
+                      {!signupErrors.password && (
+                        <p className="mt-1 text-xs text-gray-500">Use at least 8 characters with letters and numbers.</p>
+                      )}
+                    </div>
+
+                    {/* Confirm Password Input */}
+                    <div>
+                      <label htmlFor="signup-confirm" className={labelClasses}>
+                        Confirm Password
+                      </label>
+                      <input
+                        id="signup-confirm"
+                        type="password"
+                        placeholder="Confirm your password"
+                        value={signupForm.confirmPassword}
+                        onChange={(e) => updateSignupField("confirmPassword", e.target.value)}
+                        className={signupErrors.confirmPassword ? inputErrorClasses : inputClasses}
+                      />
+                      {signupErrors.confirmPassword && <p className="mt-1 text-xs text-red-400">{signupErrors.confirmPassword}</p>}
+                    </div>
+
+                    {/* Terms Checkbox */}
+                    <label className="flex items-start cursor-pointer mt-4">
+                      <input
+                        type="checkbox"
+                        checked={signupForm.acceptedTerms}
+                        onChange={(e) => updateSignupField("acceptedTerms", e.target.checked)}
+                        className="w-4 h-4 bg-gray-700 border border-gray-600 rounded cursor-pointer accent-violet-500 mt-1"
+                      />
+                      <span className="ml-2 text-sm text-gray-400">
+                        I agree to the{" "}
+                        <a href="#" className="text-violet-400 hover:text-violet-300 transition-colors">
+                          Terms of Service
+                        </a>{" "}
+                        and{" "}
+                        <a href="#" className="text-violet-400 hover:text-violet-300 transition-colors">
+                          Privacy Policy
+                        </a>
+                      </span>
+                    </label>
+                    {signupErrors.acceptedTerms && <p className="mt-1 text-xs text-red-400">{signupErrors.acceptedTerms}</p>}
+
+                    {/* Sign Up Button */}
+                    <Button
+                      type="submit"
+                      disabled={isSigningUp}
+                      className="w-full mt-6 bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white font-semibold py-2 rounded-lg transition-all transform hover:scale-105 disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {isSigningUp ? "Creating account..." : "Create Account"}
+                    </Button>
+                    </form>
+                  )}
+
+                  {signupStep === "verify" && (
+                    <form onSubmit={handleVerifySignupCode} className="space-y-4">
+                      <p className="text-sm text-gray-300">
+                        Enter the 6-digit verification code sent to <span className="text-violet-300">{signupForm.email}</span>.
+                      </p>
+                      <div>
+                        <label htmlFor="signup-verify-code" className={labelClasses}>
+                          Verification Code
+                        </label>
+                        <input
+                          id="signup-verify-code"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="Enter 6-digit code"
+                          value={signupForm.verificationCode}
+                          onChange={(e) => updateSignupField("verificationCode", e.target.value.replace(/\D/g, ""))}
+                          className={signupErrors.verificationCode ? inputErrorClasses : inputClasses}
+                        />
+                        {signupErrors.verificationCode && (
+                          <p className="mt-1 text-xs text-red-400">{signupErrors.verificationCode}</p>
+                        )}
+                      </div>
+                      <div className="flex gap-3">
+                        <Button
+                          type="button"
+                          onClick={() => setSignupStep("register")}
+                          className="w-1/2 bg-gray-700 hover:bg-gray-600 text-white"
+                        >
+                          Edit Details
+                        </Button>
+                        <Button
+                          type="submit"
+                          disabled={isVerifyingSignupCode}
+                          className="w-1/2 bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                          {isVerifyingSignupCode ? "Verifying..." : "Verify & Continue"}
+                        </Button>
+                      </div>
+                      <Button
+                        type="button"
+                        onClick={handleResendSignupCode}
+                        disabled={isResendingSignupCode}
+                        className="w-full bg-white/10 hover:bg-white/20 text-white disabled:opacity-60"
+                      >
+                        {isResendingSignupCode ? "Resending..." : "Resend Code"}
+                      </Button>
+                    </form>
+                  )}
+                </motion.div>
+              </TabsContent>
+            </Tabs>
+
+            {/* Social Sign In */}
+            {/* <div className="mt-8">
+              <div className="relative mb-6">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-gray-600"></div>
+                </div>
+                <div className="relative flex justify-center text-sm">
+                  <span className="px-2 text-gray-400 bg-gray-800">Or continue with</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <button className="flex items-center justify-center px-4 py-2 border border-gray-600 rounded-lg text-gray-300 hover:bg-gray-700 hover:border-gray-500 transition-colors">
+                  <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M15.545 6.558a9.42 9.42 0 01.139 1.626c0 2.389-.187 4.775-.567 7.21H4.716v-7.21h2.4V9.8h2.653V8.11c0-1.052.575-2.627 1.591-2.627h2.922V7.9h-1.6c-.664 0-.857.475-.857 1.222v1.467h2.457l-.37 2.559h-2.087v7.21h3.647c.505-1.37.8-2.763.spx-4.164.5" />
+                  </svg>
+                </button>
+                <button className="flex items-center justify-center px-4 py-2 border border-gray-600 rounded-lg text-gray-300 hover:bg-gray-700 hover:border-gray-500 transition-colors">
+                  <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M10 0C4.477 0 0 4.485 0 10c0 4.941 3.172 9.128 7.5 10.437-.103-.867-.194-2.196.041-3.123.217-.934 1.397-5.918 1.397-5.918s-.359-.719-.359-1.782c0-1.668.967-2.914 2.171-2.914 1.023 0 1.518.768 1.518 1.681 0 1.024-.652 2.555-.99 3.969-.281 1.199.6 2.176 1.78 2.176 2.135 0 3.776-2.25 3.776-5.496 0-2.873-2.062-4.882-5.012-4.882-3.414 0-5.418 2.561-5.418 5.207 0 1.031.397 2.138.893 2.738.098.119.112.224.083.345l-.333 1.36c-.053.22-.174.267-.402.161-1.499-.698-2.436-2.889-2.436-4.649 0-3.785 2.75-7.262 7.929-7.262 4.163 0 7.398 2.967 7.398 6.931 0 4.136-2.607 7.464-6.227 7.464-1.216 0-2.359-.631-2.75-1.378l-.748 2.853c-.271 1.043-1.002 2.35-1.492 3.146 1.124.347 2.317.535 3.554.535 5.523 0 10-4.477 10-10S15.523 0 10 0z" />
+                  </svg>
+                </button>
+              </div>
+            </div> */}
+          </div>
+
+          {/* Footer Text */}
+          <p className="text-center text-gray-500 text-sm mt-6">
+            {activeTab === "login" ? "Don't have an account? " : "Already have an account? "}
+            <button
+              onClick={toggleAuthMode}
+              className="text-violet-400 hover:text-violet-300 font-medium transition-colors"
+            >
+              {activeTab === "login" ? "Sign up" : "Log in"}
+            </button>
+          </p>
+        </motion.div>
+      </div>
+    </div>
+  )
+}

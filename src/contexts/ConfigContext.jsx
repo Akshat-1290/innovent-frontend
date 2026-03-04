@@ -1,8 +1,6 @@
-import { createContext } from 'react';
 import * as Icons from 'lucide-react';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
-
-export const ConfigContext = createContext();
+import { ConfigContext } from './ConfigContextValue';
 
 export function ConfigProvider({ children }) {
   const { config, isLoading, error } = useSiteConfig();

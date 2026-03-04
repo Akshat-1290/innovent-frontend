@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import defaultConfig from '@/config/site-config.json'
 import { toast } from 'react-hot-toast'
+import { apiClient } from '@/lib/apiClient'
 
 export function useSiteConfig() {
   const [config, setConfig] = useState(defaultConfig)
@@ -10,10 +11,10 @@ export function useSiteConfig() {
   useEffect(() => {
     const fetchAndCompareConfig = async () => {
       try {
-        const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/site-config`)
-        const dbConfig = await response.json()
+        const { response, data } = await apiClient.get('/api/site-config')
+        const dbConfig = data
 
-        if (dbConfig) {
+        if (response.ok && dbConfig) {
           // Deep compare function to check differences
           const hasChanges = (obj1, obj2) => {
             if (obj1 === obj2) return false

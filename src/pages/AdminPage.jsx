@@ -1,19 +1,202 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { motion } from "framer-motion"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Button } from "@/components/ui/button"
+import { Navigate, useLocation, useNavigate } from "react-router-dom"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "react-hot-toast"
-import { Lock, Mail, Phone, Building2, Calendar, FileText, User, Plus, Edit, Trash2, Save, X } from "lucide-react"
+import {
+  Lock,
+  Sparkles,
+  Mail,
+  FileText,
+  Quote,
+  Users,
+  CreditCard,
+  CheckCircle2,
+  Briefcase,
+  Edit,
+  FolderOpen,
+} from "lucide-react"
 import siteConfig from '@/config/site-config.json'
+import { useAuth } from "@/hooks/useAuth"
+import { apiClient } from "@/lib/apiClient"
+import { AdminApplicationsSection, AdminContactsSection, AdminQuotesSection } from "@/pages/admin/sections/AdminLeadSections"
+import AdminSubscriptionSection from "@/pages/admin/sections/AdminSubscriptionSection"
+import AdminJobsSection from "@/pages/admin/sections/AdminJobsSection"
+import AdminSiteConfigSection from "@/pages/admin/sections/AdminSiteConfigSection"
+import AdminProfileQuestionsSection from "@/pages/admin/sections/AdminProfileQuestionsSection"
+import AdminUsersSection from "@/pages/admin/sections/AdminUsersSection"
+import AdminServicesSection from "@/pages/admin/sections/AdminServicesSection"
+import AdminAssetsSection from "@/pages/admin/sections/AdminAssetsSection"
+
+const DEFAULT_PLAN_LIMIT_ITEMS = [
+  { key: "jobsMatched", label: "Job Matches", limit: 0 },
+  { key: "applicationsSubmitted", label: "Applications", limit: 0 },
+  { key: "resumeUpdates", label: "Resume Reviews/Tailoring", limit: 0 },
+]
+
+const createUiId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+
+const createDefaultPlanLimits = () => DEFAULT_PLAN_LIMIT_ITEMS.map((item) => ({ ...item, _uiId: createUiId() }))
+
+const generateLimitKeyFromLabel = (label) => {
+  const words = String(label || "")
+    .trim()
+    .replace(/[^A-Za-z0-9]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+  if (words.length === 0) return ""
+  const [first, ...rest] = words
+  return (
+    first.toLowerCase() +
+    rest
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join("")
+  ).slice(0, 48)
+}
+
+const normalizePlanLimitItems = (rawLimits) => {
+  if (!rawLimits) return createDefaultPlanLimits()
+  const sanitizeKey = (value) =>
+    String(value || "")
+      .trim()
+      .replace(/[^A-Za-z0-9_]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+
+  const coerceLimit = (value) => {
+    const parsed = Number(value)
+    if (!Number.isFinite(parsed) || parsed < 0) return null
+    return Math.floor(parsed)
+  }
+
+  const results = []
+  const seenKeys = new Set()
+  const pushLimit = ({ key, label, limit }) => {
+    const sanitizedKey = sanitizeKey(key)
+    if (!sanitizedKey || seenKeys.has(sanitizedKey)) return
+    const normalizedLimit = coerceLimit(limit)
+    if (normalizedLimit === null) return
+    results.push({
+      key: sanitizedKey,
+      label: String(label || "").trim() || sanitizedKey,
+      limit: normalizedLimit,
+      _uiId: createUiId(),
+    })
+    seenKeys.add(sanitizedKey)
+  }
+
+  if (Array.isArray(rawLimits)) {
+    rawLimits.forEach((item) => {
+      if (!item || typeof item !== "object") return
+      pushLimit(item)
+    })
+  } else if (typeof rawLimits === "object") {
+    Object.entries(rawLimits).forEach(([key, value]) => {
+      pushLimit({ key, label: key, limit: value })
+    })
+  }
+
+  return results.length > 0 ? results : createDefaultPlanLimits()
+}
+
+const ADMIN_SECTION_TO_TAB = {
+  contacts: "contacts",
+  applications: "applications",
+  quotes: "quotes",
+  users: "users",
+  services: "services",
+  subscriptions: "subscriptionPlans",
+  "profile-questions": "profileQuestions",
+  jobs: "jobs",
+  assets: "assets",
+  "site-config": "siteConfig",
+}
+
+const ADMIN_TAB_TO_SECTION = {
+  contacts: "contacts",
+  applications: "applications",
+  quotes: "quotes",
+  users: "users",
+  services: "services",
+  subscriptionPlans: "subscriptions",
+  profileQuestions: "profile-questions",
+  jobs: "jobs",
+  assets: "assets",
+  siteConfig: "site-config",
+}
+
+const ADMIN_TAB_META = {
+  contacts: { label: "Contacts", icon: Mail },
+  applications: { label: "Job Applications", icon: FileText },
+  quotes: { label: "Quotes", icon: Quote },
+  users: { label: "Users", icon: Users },
+  services: { label: "Services", icon: Sparkles },
+  subscriptionPlans: { label: "Subscription Plans", icon: CreditCard },
+  profileQuestions: { label: "Profile Questions", icon: CheckCircle2 },
+  jobs: { label: "Job Listings", icon: Briefcase },
+  assets: { label: "Assets", icon: FolderOpen },
+  siteConfig: { label: "Site Config", icon: Edit },
+}
+
+const resolveActiveTabFromPath = (pathname) => {
+  const parts = String(pathname || "").split("/").filter(Boolean)
+  if (parts[0] !== "admin") return "contacts"
+  const section = parts[1] || "contacts"
+  return ADMIN_SECTION_TO_TAB[section] || "contacts"
+}
+
+const isValidAdminSectionPath = (pathname) => {
+  const parts = String(pathname || "").split("/").filter(Boolean)
+  if (parts[0] !== "admin") return false
+  const section = parts[1] || ""
+  return Boolean(ADMIN_SECTION_TO_TAB[section])
+}
 
 export default function AdminPage() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [password, setPassword] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
+  const createEmptyPlanForm = () => ({
+    name: "",
+    slug: "",
+    description: "",
+    monthlyPrice: "",
+    currency: "usd",
+    limits: createDefaultPlanLimits(),
+    servicesInput: "",
+    trialEnabled: false,
+    trialDays: 0,
+    isFeatured: false,
+    isPublic: true,
+    isArchived: false,
+    sortOrder: 0,
+  })
+  const createEmptyProfileQuestionForm = () => ({
+    label: "",
+    placeholder: "",
+    helperText: "",
+    inputType: "text",
+    optionsInput: "",
+    portalTagsInput: "",
+    required: false,
+    isActive: true,
+    sortOrder: 0,
+  })
+
+  const { isAuthenticated, isAuthChecking, user } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const isAdmin = Boolean(user?.isAdmin)
   const [contacts, setContacts] = useState([])
   const [applications, setApplications] = useState([])
   const [quotes, setQuotes] = useState([])
-  const [activeTab, setActiveTab] = useState("contacts")
+  const [users, setUsers] = useState([])
+  const [isFetchingUsers, setIsFetchingUsers] = useState(false)
+  const [usersPagination, setUsersPagination] = useState({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  })
+  const [activeTab, setActiveTab] = useState(() => resolveActiveTabFromPath(location.pathname))
   const [jobListings, setJobListings] = useState([])
   const [isEditingJob, setIsEditingJob] = useState(false)
   const [editingJobId, setEditingJobId] = useState(null)
@@ -32,89 +215,541 @@ export default function AdminPage() {
   })
   const [siteConfiguration, setSiteConfiguration] = useState(siteConfig)
   const [isEditingSiteConfig, setIsEditingSiteConfig] = useState(false)
+  const [subscriptionPlans, setSubscriptionPlans] = useState([])
+  const [isFetchingPlans, setIsFetchingPlans] = useState(false)
+  const [isSavingPlan, setIsSavingPlan] = useState(false)
+  const [editingSubscriptionPlanId, setEditingSubscriptionPlanId] = useState(null)
+  const [subscriptionPlanForm, setSubscriptionPlanForm] = useState(createEmptyPlanForm())
+  const [subscriptionPlanErrors, setSubscriptionPlanErrors] = useState({})
+  const subscriptionPlanFormRef = useRef(null)
+  const [profileQuestions, setProfileQuestions] = useState([])
+  const [isFetchingProfileQuestions, setIsFetchingProfileQuestions] = useState(false)
+  const [isSavingProfileQuestion, setIsSavingProfileQuestion] = useState(false)
+  const [editingProfileQuestionId, setEditingProfileQuestionId] = useState(null)
+  const [profileQuestionForm, setProfileQuestionForm] = useState(createEmptyProfileQuestionForm())
+  const [profileQuestionErrors, setProfileQuestionErrors] = useState({})
+  const pathParts = String(location.pathname || "").split("/").filter(Boolean)
+  const selectedUserId =
+    pathParts[0] === "admin" && pathParts[1] === "users" && pathParts[2] ? pathParts[2] : ""
+  const selectedServiceUserId =
+    pathParts[0] === "admin" && pathParts[1] === "services" && pathParts[2] ? pathParts[2] : ""
+  const selectedUserView =
+    pathParts[3] === "subscriptions" ? "subscriptions" : pathParts[3] === "timeline" ? "timeline" : "profile"
 
   useEffect(() => {
-    const authStatus = localStorage.getItem("adminAuth")
-    if (authStatus === "true") {
-      setIsAuthenticated(true)
-      fetchData()
+    if (!isValidAdminSectionPath(location.pathname)) {
+      navigate("/admin/contacts", { replace: true })
+      return
+    }
+    const nextTab = resolveActiveTabFromPath(location.pathname)
+    setActiveTab((prev) => (prev === nextTab ? prev : nextTab))
+  }, [location.pathname, navigate])
+
+  useEffect(() => {
+    if (!editingSubscriptionPlanId) return
+    requestAnimationFrame(() => {
+      subscriptionPlanFormRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      })
+    })
+  }, [editingSubscriptionPlanId])
+
+  const fetchAdminUsers = useCallback(async (query = {}) => {
+    try {
+      setIsFetchingUsers(true)
+      const params = new URLSearchParams()
+      Object.entries(query || {}).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === "") return
+        params.set(key, String(value))
+      })
+      const endpoint = params.toString() ? `/api/admin/users?${params.toString()}` : "/api/admin/users"
+      const { response, data } = await apiClient.get(endpoint, { auth: true })
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to fetch users")
+      }
+      setUsers(Array.isArray(data.users) ? data.users : [])
+      setUsersPagination(
+        data?.pagination || {
+          page: 1,
+          limit: 20,
+          total: Array.isArray(data.users) ? data.users.length : 0,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPrevPage: false,
+        }
+      )
+    } catch (error) {
+      console.error("Error fetching admin users:", error)
+      toast.error(error.message || "Failed to fetch users")
+    } finally {
+      setIsFetchingUsers(false)
     }
   }, [])
 
-  const handleLogin = async (e) => {
-    e.preventDefault()
-    setIsLoading(true)
-
+  const fetchData = useCallback(async () => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ password }),
-      })
-
-      const data = await response.json()
-
-      if (data.success) {
-        localStorage.setItem("adminAuth", "true")
-        setIsAuthenticated(true)
-        fetchData()
-        toast.success("Login successful!")
-      } else {
-        toast.error("Invalid password")
-      }
-    } catch (error) {
-      console.error("Login error:", error)
-      toast.error("Login failed")
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const fetchData = async () => {
-    try {
-      const [contactsRes, applicationsRes, quotesRes, jobListingsRes, siteConfigRes] = await Promise.all([
-        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/contacts`),
-        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/applications`),
-        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/quotes`),
-        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/job-listings`),
-        fetch(`${import.meta.env.VITE_BACKEND_URL}/api/site-config`)
+      setIsFetchingPlans(true)
+      setIsFetchingProfileQuestions(true)
+      const [
+        contactsReq,
+        applicationsReq,
+        quotesReq,
+        jobListingsReq,
+        siteConfigReq,
+        subscriptionPlansReq,
+        profileQuestionsReq,
+      ] = await Promise.all([
+        apiClient.get('/api/admin/contacts', { auth: true }),
+        apiClient.get('/api/admin/applications', { auth: true }),
+        apiClient.get('/api/admin/quotes', { auth: true }),
+        apiClient.get('/api/job-listings'),
+        apiClient.get('/api/site-config'),
+        apiClient.get('/api/admin/subscription-plans', { auth: true }),
+        apiClient.get('/api/admin/profile-questions', { auth: true }),
       ])
 
-      const [contactsData, applicationsData, quotesData, jobListingsData, siteConfigData] = await Promise.all([
-        contactsRes.json(),
-        applicationsRes.json(),
-        quotesRes.json(),
-        jobListingsRes.json(),
-        siteConfigRes.json()
-      ])
-
-      setContacts(contactsData)
-      setApplications(applicationsData)
-      setQuotes(quotesData)
-      setJobListings(jobListingsData)
-      if (siteConfigData) {
-        setSiteConfiguration(siteConfigData)
+      if (!contactsReq.response.ok || !applicationsReq.response.ok || !quotesReq.response.ok) {
+        throw new Error("Unauthorized to access admin data")
       }
-      console.log(siteConfigData)
+
+      setContacts(Array.isArray(contactsReq.data) ? contactsReq.data : [])
+      setApplications(Array.isArray(applicationsReq.data) ? applicationsReq.data : [])
+      setQuotes(Array.isArray(quotesReq.data) ? quotesReq.data : [])
+      setJobListings(Array.isArray(jobListingsReq.data) ? jobListingsReq.data : [])
+      if (siteConfigReq.data) {
+        setSiteConfiguration(siteConfigReq.data)
+      }
+      if (subscriptionPlansReq.response.ok && subscriptionPlansReq.data?.success) {
+        const plans = Array.isArray(subscriptionPlansReq.data.plans) ? subscriptionPlansReq.data.plans : []
+        setSubscriptionPlans(
+          plans.map((plan) => ({
+            ...plan,
+            limits: normalizePlanLimitItems(plan?.limits),
+          }))
+        )
+      }
+      if (profileQuestionsReq.response.ok && profileQuestionsReq.data?.success) {
+        setProfileQuestions(
+          Array.isArray(profileQuestionsReq.data.questions) ? profileQuestionsReq.data.questions : []
+        )
+      }
+
+      await fetchAdminUsers()
     } catch (error) {
       console.error("Error fetching data:", error)
       toast.error("Error fetching data")
+    } finally {
+      setIsFetchingPlans(false)
+      setIsFetchingProfileQuestions(false)
+    }
+  }, [fetchAdminUsers])
+
+  useEffect(() => {
+    if (!isAuthenticated || !isAdmin) return
+    fetchData()
+  }, [isAuthenticated, isAdmin, fetchData])
+
+  const fetchSubscriptionPlans = async () => {
+    try {
+      setIsFetchingPlans(true)
+      const { response, data } = await apiClient.get('/api/admin/subscription-plans', { auth: true })
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to fetch subscription plans")
+      }
+      const plans = Array.isArray(data.plans) ? data.plans : []
+      setSubscriptionPlans(
+        plans.map((plan) => ({
+          ...plan,
+          limits: normalizePlanLimitItems(plan?.limits),
+        }))
+      )
+    } catch (error) {
+      console.error("Error fetching subscription plans:", error)
+      toast.error(error.message || "Failed to fetch subscription plans")
+    } finally {
+      setIsFetchingPlans(false)
+    }
+  }
+
+  const handleStartCreatePlan = () => {
+    setEditingSubscriptionPlanId("new")
+    setSubscriptionPlanForm(createEmptyPlanForm())
+    setSubscriptionPlanErrors({})
+    setActiveTab("subscriptionPlans")
+    navigate("/admin/subscriptions")
+  }
+
+  const fetchProfileQuestions = async () => {
+    try {
+      setIsFetchingProfileQuestions(true)
+      const { response, data } = await apiClient.get("/api/admin/profile-questions", { auth: true })
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to fetch profile questions")
+      }
+      setProfileQuestions(Array.isArray(data.questions) ? data.questions : [])
+    } catch (error) {
+      console.error("Error fetching profile questions:", error)
+      toast.error(error.message || "Failed to fetch profile questions")
+    } finally {
+      setIsFetchingProfileQuestions(false)
+    }
+  }
+
+  const handleEditPlan = (plan) => {
+    setEditingSubscriptionPlanId(plan?._id || "")
+    setSubscriptionPlanForm({
+      name: plan?.name || "",
+      slug: plan?.slug || "",
+      description: plan?.description || "",
+      monthlyPrice: Number.isFinite(Number(plan?.monthlyPrice)) ? String(plan.monthlyPrice) : "",
+      currency: plan?.currency || "usd",
+      limits: normalizePlanLimitItems(plan?.limits),
+      servicesInput: Array.isArray(plan?.services) ? plan.services.join("\n") : "",
+      trialEnabled: Boolean(plan?.trialEnabled),
+      trialDays: Number.isFinite(Number(plan?.trialDays)) ? Number(plan.trialDays) : 0,
+      isFeatured: Boolean(plan?.isFeatured),
+      isPublic: plan?.isPublic !== false,
+      isArchived: Boolean(plan?.isArchived),
+      sortOrder: Number.isFinite(Number(plan?.sortOrder)) ? Number(plan.sortOrder) : 0,
+    })
+    setSubscriptionPlanErrors({})
+    setActiveTab("subscriptionPlans")
+    navigate("/admin/subscriptions")
+  }
+
+  const handleCancelPlanEdit = () => {
+    setEditingSubscriptionPlanId(null)
+    setSubscriptionPlanForm(createEmptyPlanForm())
+    setSubscriptionPlanErrors({})
+  }
+
+  const handleAddPlanLimit = () => {
+    setSubscriptionPlanForm((prev) => ({
+      ...prev,
+      limits: [...(Array.isArray(prev.limits) ? prev.limits : []), { key: "", label: "", limit: 0, _uiId: createUiId() }],
+    }))
+  }
+
+  const handlePlanLimitChange = (index, field, value) => {
+    setSubscriptionPlanForm((prev) => {
+      const nextLimits = [...(Array.isArray(prev.limits) ? prev.limits : [])]
+      if (!nextLimits[index]) return prev
+      if (field === "label") {
+        nextLimits[index] = {
+          ...nextLimits[index],
+          label: value,
+          key: generateLimitKeyFromLabel(value),
+        }
+      } else {
+        nextLimits[index] = { ...nextLimits[index], [field]: value }
+      }
+      return { ...prev, limits: nextLimits }
+    })
+  }
+
+  const handleRemovePlanLimit = (index) => {
+    setSubscriptionPlanForm((prev) => {
+      const current = Array.isArray(prev.limits) ? prev.limits : []
+      if (current.length <= 1) return prev
+      return {
+        ...prev,
+        limits: current.filter((_, idx) => idx !== index),
+      }
+    })
+  }
+
+  const validateSubscriptionPlanForm = () => {
+    const nextErrors = {}
+    const trimmedName = subscriptionPlanForm.name.trim()
+    const trimmedSlug = subscriptionPlanForm.slug.trim().toLowerCase()
+    const normalizedPrice = Number(subscriptionPlanForm.monthlyPrice)
+    const normalizedCurrency = subscriptionPlanForm.currency.trim().toLowerCase()
+    const servicesList = subscriptionPlanForm.servicesInput
+      .split("\n")
+      .map((item) => item.trim())
+      .filter(Boolean)
+
+    if (!trimmedName || trimmedName.length < 2 || trimmedName.length > 80) {
+      nextErrors.name = "Plan name must be between 2 and 80 characters"
+    }
+    if (!trimmedSlug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(trimmedSlug)) {
+      nextErrors.slug = "Slug must contain lowercase letters, numbers and hyphens"
+    }
+    if (!Number.isFinite(normalizedPrice) || normalizedPrice <= 0 || normalizedPrice > 100000) {
+      nextErrors.monthlyPrice = "Monthly price must be between 0 and 100000"
+    }
+    if (!/^[a-z]{3}$/.test(normalizedCurrency)) {
+      nextErrors.currency = "Currency must be a valid 3-letter code (e.g. usd)"
+    }
+    const normalizedTrialDays = Number(subscriptionPlanForm.trialDays)
+    if (subscriptionPlanForm.trialEnabled) {
+      if (!Number.isFinite(normalizedTrialDays) || normalizedTrialDays < 1 || normalizedTrialDays > 90) {
+        nextErrors.trialDays = "Trial days must be between 1 and 90 when trial is enabled"
+      }
+    } else if (Number.isFinite(normalizedTrialDays) && normalizedTrialDays < 0) {
+      nextErrors.trialDays = "Trial days must be 0 or greater"
+    }
+    if (servicesList.length > 40) {
+      nextErrors.servicesInput = "You can add at most 40 services"
+    }
+    const limitItems = Array.isArray(subscriptionPlanForm.limits) ? subscriptionPlanForm.limits : []
+    const keyRegex = /^[A-Za-z][A-Za-z0-9_]{1,47}$/
+    const seenKeys = new Set()
+    if (limitItems.length === 0) {
+      nextErrors.limits = "Add at least one usage limit"
+    } else if (limitItems.length > 40) {
+      nextErrors.limits = "You can add at most 40 limits"
+    } else {
+      for (const item of limitItems) {
+        const key = String(item?.key || generateLimitKeyFromLabel(item?.label)).trim()
+        const label = String(item?.label || "").trim()
+        const value = Number(item?.limit)
+        if (!keyRegex.test(key)) {
+          nextErrors.limits = "Each limit key must start with a letter and use only letters, numbers, or underscores"
+          break
+        }
+        const dedupeKey = key.toLowerCase()
+        if (seenKeys.has(dedupeKey)) {
+          nextErrors.limits = "Limit keys must be unique"
+          break
+        }
+        if (!label || label.length > 80) {
+          nextErrors.limits = "Each limit label is required and must be at most 80 characters"
+          break
+        }
+        if (!Number.isFinite(value) || value < 0) {
+          nextErrors.limits = "Each limit value must be 0 or greater"
+          break
+        }
+        seenKeys.add(dedupeKey)
+      }
+    }
+    if (subscriptionPlanForm.description.trim().length > 1000) {
+      nextErrors.description = "Description cannot exceed 1000 characters"
+    }
+
+    setSubscriptionPlanErrors(nextErrors)
+    return Object.keys(nextErrors).length === 0
+  }
+
+  const handleSaveSubscriptionPlan = async () => {
+    try {
+      if (!validateSubscriptionPlanForm()) {
+        toast.error("Please fix validation errors before saving")
+        return
+      }
+      setIsSavingPlan(true)
+      const payload = {
+        name: subscriptionPlanForm.name.trim(),
+        slug: subscriptionPlanForm.slug.trim(),
+        description: subscriptionPlanForm.description.trim(),
+        monthlyPrice: Number(subscriptionPlanForm.monthlyPrice),
+        currency: subscriptionPlanForm.currency.trim().toLowerCase(),
+        limits: (Array.isArray(subscriptionPlanForm.limits) ? subscriptionPlanForm.limits : []).map((item) => ({
+          key: String(item?.key || generateLimitKeyFromLabel(item?.label))
+            .trim()
+            .replace(/[^A-Za-z0-9_]+/g, "_")
+            .replace(/^_+|_+$/g, ""),
+          label: String(item?.label || "").trim(),
+          limit: Math.max(0, Number(item?.limit || 0)),
+        })),
+        services: subscriptionPlanForm.servicesInput
+          .split("\n")
+          .map((item) => item.trim())
+          .filter(Boolean),
+        isFeatured: Boolean(subscriptionPlanForm.isFeatured),
+        trialEnabled: Boolean(subscriptionPlanForm.trialEnabled),
+        trialDays: subscriptionPlanForm.trialEnabled ? Number(subscriptionPlanForm.trialDays || 0) : 0,
+        isPublic: Boolean(subscriptionPlanForm.isPublic),
+        isArchived: Boolean(subscriptionPlanForm.isArchived),
+        sortOrder: Number(subscriptionPlanForm.sortOrder || 0),
+      }
+
+      if (!payload.name || !payload.slug || !Number.isFinite(payload.monthlyPrice) || payload.monthlyPrice <= 0) {
+        throw new Error("Plan name, slug and valid monthly price are required")
+      }
+
+      const isCreate = editingSubscriptionPlanId === "new"
+      const path = isCreate
+        ? '/api/admin/subscription-plans'
+        : `/api/admin/subscription-plans/${editingSubscriptionPlanId}`
+      const { response, data } = isCreate
+        ? await apiClient.post(path, payload, { auth: true })
+        : await apiClient.put(path, payload, { auth: true })
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to save plan")
+      }
+
+      toast.success(isCreate ? "Plan created successfully" : "Plan updated successfully")
+      handleCancelPlanEdit()
+      await fetchSubscriptionPlans()
+    } catch (error) {
+      console.error("Error saving subscription plan:", error)
+      toast.error(error.message || "Failed to save subscription plan")
+    } finally {
+      setIsSavingPlan(false)
+    }
+  }
+
+  const handleTogglePlanActivation = async (plan) => {
+    try {
+      const shouldDeactivate = !plan?.isArchived
+      const { response, data } = await apiClient.patch(
+        `/api/admin/subscription-plans/${plan._id}/activation`,
+        {
+          isArchived: shouldDeactivate,
+          isPublic: !shouldDeactivate,
+        },
+        { auth: true }
+      )
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to update plan activation")
+      }
+
+      toast.success(shouldDeactivate ? "Plan deactivated" : "Plan activated")
+      await fetchSubscriptionPlans()
+    } catch (error) {
+      console.error("Error toggling plan activation:", error)
+      toast.error(error.message || "Failed to update plan activation")
+    }
+  }
+
+  const handleStartCreateProfileQuestion = () => {
+    setEditingProfileQuestionId("new")
+    setProfileQuestionForm(createEmptyProfileQuestionForm())
+    setProfileQuestionErrors({})
+    setActiveTab("profileQuestions")
+    navigate("/admin/profile-questions")
+  }
+
+  const handleEditProfileQuestion = (question) => {
+    setEditingProfileQuestionId(question?._id || "")
+    setProfileQuestionForm({
+      label: question?.label || "",
+      placeholder: question?.placeholder || "",
+      helperText: question?.helperText || "",
+      inputType: question?.inputType || "text",
+      optionsInput: Array.isArray(question?.options) ? question.options.join("\n") : "",
+      portalTagsInput: Array.isArray(question?.portalTags) ? question.portalTags.join(", ") : "",
+      required: Boolean(question?.required),
+      isActive: question?.isActive !== false,
+      sortOrder: Number.isFinite(Number(question?.sortOrder)) ? Number(question.sortOrder) : 0,
+    })
+    setProfileQuestionErrors({})
+    setActiveTab("profileQuestions")
+    navigate("/admin/profile-questions")
+  }
+
+  const handleCancelProfileQuestionEdit = () => {
+    setEditingProfileQuestionId(null)
+    setProfileQuestionForm(createEmptyProfileQuestionForm())
+    setProfileQuestionErrors({})
+  }
+
+  const validateProfileQuestionForm = () => {
+    const errors = {}
+    const trimmedLabel = profileQuestionForm.label.trim()
+    const normalizedInputType = String(profileQuestionForm.inputType || "").trim().toLowerCase()
+    const options = profileQuestionForm.optionsInput
+      .split("\n")
+      .map((item) => item.trim())
+      .filter(Boolean)
+    const portalTags = profileQuestionForm.portalTagsInput
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean)
+
+    if (!trimmedLabel || trimmedLabel.length < 2 || trimmedLabel.length > 120) {
+      errors.label = "Label must be between 2 and 120 characters"
+    }
+
+    if (!["text", "textarea", "select", "multiselect"].includes(normalizedInputType)) {
+      errors.inputType = "Select a valid input type"
+    }
+
+    if (["select", "multiselect"].includes(normalizedInputType) && options.length === 0) {
+      errors.optionsInput = "Add at least one option for select/multiselect"
+    }
+    if (portalTags.length > 30) {
+      errors.portalTagsInput = "You can add up to 30 portal tags"
+    }
+
+    setProfileQuestionErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  const handleSaveProfileQuestion = async () => {
+    try {
+      if (!validateProfileQuestionForm()) {
+        toast.error("Please fix validation errors before saving")
+        return
+      }
+
+      setIsSavingProfileQuestion(true)
+      const payload = {
+        label: profileQuestionForm.label.trim(),
+        placeholder: profileQuestionForm.placeholder.trim(),
+        helperText: profileQuestionForm.helperText.trim(),
+        inputType: String(profileQuestionForm.inputType || "text").trim().toLowerCase(),
+        options: profileQuestionForm.optionsInput
+          .split("\n")
+          .map((item) => item.trim())
+          .filter(Boolean),
+        portalTags: profileQuestionForm.portalTagsInput
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean),
+        required: Boolean(profileQuestionForm.required),
+        isActive: Boolean(profileQuestionForm.isActive),
+        sortOrder: Number(profileQuestionForm.sortOrder || 0),
+      }
+
+      const isCreate = editingProfileQuestionId === "new"
+      const path = isCreate
+        ? "/api/admin/profile-questions"
+        : `/api/admin/profile-questions/${editingProfileQuestionId}`
+      const { response, data } = isCreate
+        ? await apiClient.post(path, payload, { auth: true })
+        : await apiClient.put(path, payload, { auth: true })
+
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to save profile question")
+      }
+
+      toast.success(isCreate ? "Profile question created" : "Profile question updated")
+      handleCancelProfileQuestionEdit()
+      await fetchProfileQuestions()
+    } catch (error) {
+      console.error("Error saving profile question:", error)
+      toast.error(error.message || "Failed to save profile question")
+    } finally {
+      setIsSavingProfileQuestion(false)
+    }
+  }
+
+  const handleDeleteProfileQuestion = async (question) => {
+    if (!question?._id) return
+    if (!window.confirm(`Delete question "${question.label}"?`)) return
+    try {
+      const { response, data } = await apiClient.del(`/api/admin/profile-questions/${question._id}`, { auth: true })
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to delete profile question")
+      }
+      toast.success("Profile question deleted")
+      if (editingProfileQuestionId === question._id) {
+        handleCancelProfileQuestionEdit()
+      }
+      await fetchProfileQuestions()
+    } catch (error) {
+      console.error("Error deleting profile question:", error)
+      toast.error(error.message || "Failed to delete profile question")
     }
   }
 
   const handleCreateJob = async () => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/job-listings`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(jobForm),
-      })
-
-      const data = await response.json()
+      const { response, data } = await apiClient.post('/api/admin/job-listings', jobForm, { auth: true })
 
       if (!response.ok) {
         throw new Error(data.message || "Error creating job listing")
@@ -144,15 +779,9 @@ export default function AdminPage() {
 
   const handleUpdateJob = async () => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/job-listings/${editingJobId}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(jobForm),
+      const { response, data } = await apiClient.put(`/api/admin/job-listings/${editingJobId}`, jobForm, {
+        auth: true,
       })
-
-      const data = await response.json()
 
       if (!response.ok) {
         throw new Error(data.message || "Error updating job listing")
@@ -185,11 +814,7 @@ export default function AdminPage() {
     if (!window.confirm("Are you sure you want to delete this job listing?")) return
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/job-listings/${id}`, {
-        method: "DELETE",
-      })
-
-      const data = await response.json()
+      const { response, data } = await apiClient.del(`/api/admin/job-listings/${id}`, { auth: true })
 
       if (!response.ok) {
         throw new Error(data.message || "Error deleting job listing")
@@ -226,17 +851,15 @@ export default function AdminPage() {
     setSiteConfiguration(newConfig)
   }
 
+  const navigateToUsersList = () => navigate("/admin/users")
+  const navigateToUserProfile = (userId) => navigate(`/admin/users/${userId}/profile`)
+  const navigateToUserSubscriptions = (userId) => navigate(`/admin/users/${userId}/subscriptions`)
+  const navigateToUserTimeline = (userId) => navigate(`/admin/users/${userId}/timeline`)
+  const navigateToUserServices = (userId) => navigate(`/admin/services/${userId}`)
+
   const handleUpdateSiteConfig = async () => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/site-config`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(siteConfiguration),
-      })
-
-      const data = await response.json()
+      const { response, data } = await apiClient.put('/api/admin/site-config', siteConfiguration, { auth: true })
 
       if (!response.ok) {
         throw new Error(data.message || "Error updating site configuration")
@@ -250,7 +873,19 @@ export default function AdminPage() {
     }
   }
 
+  if (isAuthChecking) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center pt-20">
+        <div className="w-10 h-10 border-2 border-violet-400 border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+
   if (!isAuthenticated) {
+    return <Navigate to="/auth/login" replace state={{ from: location.pathname }} />
+  }
+
+  if (!isAdmin) {
     return (
       <div className="min-h-screen bg-gray-900 flex items-center justify-center px-4">
         <div className="absolute inset-0">
@@ -274,26 +909,10 @@ export default function AdminPage() {
               <Lock className="w-6 h-6 text-violet-400" />
             </div>
           </div>
-          <h2 className="text-2xl font-bold text-white text-center mb-6">Admin Login</h2>
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter admin password"
-                className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white"
-                required
-              />
-            </div>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white font-medium py-3 rounded-lg transition-all duration-300"
-            >
-              {isLoading ? "Logging in..." : "Login"}
-            </Button>
-          </form>
+          <h2 className="text-2xl font-bold text-white text-center mb-2">Access Restricted</h2>
+          <p className="text-sm text-center text-gray-300">
+            Your account is logged in, but it does not have admin permissions.
+          </p>
         </motion.div>
       </div>
     )
@@ -317,1330 +936,159 @@ export default function AdminPage() {
 
         {/* Main Content */}
         <div className="max-w-7xl pt-20 mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="bg-white/5 border border-white/10 p-1 rounded-lg mb-8">
-              <TabsTrigger
-                value="contacts"
-                className="flex-1 data-[state=active]:bg-violet-500 data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-all"
-              >
-                Contacts
-              </TabsTrigger>
-              <TabsTrigger
-                value="applications"
-                className="flex-1 data-[state=active]:bg-violet-500 data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-all"
-              >
-                Job Applications
-              </TabsTrigger>
-              <TabsTrigger
-                value="quotes"
-                className="flex-1 data-[state=active]:bg-violet-500 data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-all"
-              >
-                Quotes
-              </TabsTrigger>
-              <TabsTrigger
-                value="jobs"
-                className="flex-1 data-[state=active]:bg-violet-500 data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-all"
-              >
-                Job Listings
-              </TabsTrigger>
-              <TabsTrigger
-                value="siteConfig"
-                className="flex-1 data-[state=active]:bg-violet-500 data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-all"
-              >
-                Site Config
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="contacts">
-              <div className="grid gap-6">
-                {contacts.map((contact) => (
-                  <motion.div
-                    key={contact._id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                  >
-                    <div className="grid md:grid-cols-2 gap-6">
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3">
-                          <User className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">{contact.name}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Mail className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">{contact.email}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Phone className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">{contact.phone}</span>
-                        </div>
-                        {contact.company && (
-                          <div className="flex items-center gap-3">
-                            <Building2 className="w-5 h-5 text-violet-400" />
-                            <span className="text-white">{contact.company}</span>
-                          </div>
-                        )}
-                        <div className="flex items-center gap-3">
-                          <Calendar className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">
-                            {new Date(contact.createdAt).toLocaleDateString()}
-                          </span>
-                        </div>
-                      </div>
-                      <div>
-                        <h4 className="text-white font-medium mb-2">Message:</h4>
-                        <p className="text-gray-400">{contact.message}</p>
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-5"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div>
+                <p className="inline-flex items-center gap-2 text-xs uppercase tracking-wide text-violet-200 bg-violet-500/10 border border-violet-400/20 rounded-full px-3 py-1">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Admin Control Center
+                </p>
+                <h1 className="text-3xl font-bold text-white mt-3">Operations Dashboard</h1>
+                <p className="text-sm text-gray-300 mt-1">
+                  Manage inbound leads, jobs, content, and subscriptions from one place.
+                </p>
               </div>
-            </TabsContent>
-
-            <TabsContent value="applications">
-              <div className="grid gap-6">
-                {applications.map((application) => (
-                  <motion.div
-                    key={application._id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                  >
-                    <div className="grid md:grid-cols-2 gap-6">
-                      <div className="space-y-4">
-                        <h3 className="text-xl font-semibold text-white mb-4">
-                          {application.jobTitle}
-                        </h3>
-                        <div className="flex items-center gap-3">
-                          <User className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">
-                            {application.firstName} {application.lastName}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Mail className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">{application.email}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Phone className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">{application.phone}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Calendar className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">
-                            {new Date(application.createdAt).toLocaleDateString()}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="space-y-4">
-                        {application.resume && (
-                          <div>
-                            <h4 className="text-white font-medium mb-2">Resume:</h4>
-                            <a
-                              href={application.resume}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-2 text-violet-400 hover:text-violet-300 transition-colors"
-                            >
-                              <FileText className="w-4 h-4" />
-                              Download Resume
-                            </a>
-                          </div>
-                        )}
-                        {application.portfolio && (
-                          <div>
-                            <h4 className="text-white font-medium mb-2">Portfolio:</h4>
-                            <a
-                              href={application.portfolio}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-violet-400 hover:text-violet-300 transition-colors"
-                            >
-                              View Portfolio
-                            </a>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="quotes">
-              <div className="grid gap-6">
-                {quotes.map((quote) => (
-                  <motion.div
-                    key={quote._id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                  >
-                    <div className="grid md:grid-cols-2 gap-6">
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3">
-                          <User className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">{quote.name}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Mail className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">{quote.email}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Phone className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">{quote.phone}</span>
-                        </div>
-                        {quote.company && (
-                          <div className="flex items-center gap-3">
-                            <Building2 className="w-5 h-5 text-violet-400" />
-                            <span className="text-white">{quote.company}</span>
-                          </div>
-                        )}
-                        <div className="flex items-center gap-3">
-                          <Calendar className="w-5 h-5 text-violet-400" />
-                          <span className="text-white">
-                            {new Date(quote.createdAt).toLocaleDateString()}
-                          </span>
-                        </div>
-                      </div>
-                      <div>
-                        <h4 className="text-white font-medium mb-2">Project Description:</h4>
-                        <p className="text-gray-400">{quote.description}</p>
-                        {quote.questions && (
-                          <div className="mt-4">
-                            <h4 className="text-white font-medium mb-2">Additional Questions:</h4>
-                            <p className="text-gray-400">{quote.questions}</p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="jobs">
-              <div className="space-y-6">
-                <div className="flex justify-between items-center">
-                  <h2 className="text-2xl font-bold text-white">Manage Job Listings</h2>
-                  <Button
-                    onClick={() => setIsEditingJob(true)}
-                    className="bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white px-4 py-2 rounded-lg flex items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Add New Job
-                  </Button>
+              <div className="grid grid-cols-4 gap-3 min-w-[260px]">
+                <div className="rounded-xl border border-white/10 bg-gray-900/40 px-4 py-3">
+                  <p className="text-xs text-gray-400">Contacts</p>
+                  <p className="text-2xl font-bold text-white">{contacts.length}</p>
                 </div>
-
-                {isEditingJob && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                  >
-                    <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-xl font-semibold text-white">
-                        {editingJobId ? "Edit Job Listing" : "Create New Job Listing"}
-                      </h3>
-                      <button
-                        onClick={() => {
-                          setIsEditingJob(false)
-                          setEditingJobId(null)
-                          setJobForm({
-                            title: "",
-                            department: "",
-                            location: "",
-                            type: "",
-                            experience: "",
-                            description: "",
-                            sections: [
-                              { title: "Responsibilities", points: [""] },
-                              { title: "Requirements", points: [""] },
-                              { title: "Benefits", points: [""] }
-                            ]
-                          })
-                        }}
-                        className="text-gray-400 hover:text-white transition-colors"
-                      >
-                        <X className="w-6 h-6" />
-                      </button>
-                    </div>
-
-                    <form onSubmit={(e) => {
-                      e.preventDefault()
-                      editingJobId ? handleUpdateJob() : handleCreateJob()
-                    }} className="space-y-6">
-                      <div className="grid md:grid-cols-2 gap-6">
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">
-                            Job Title
-                          </label>
-                          <input
-                            value={jobForm.title}
-                            onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white"
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">
-                            Department
-                          </label>
-                          <input
-                            value={jobForm.department}
-                            onChange={(e) => setJobForm({ ...jobForm, department: e.target.value })}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white"
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid md:grid-cols-3 gap-6">
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">
-                            Location
-                          </label>
-                          <input
-                            value={jobForm.location}
-                            onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white"
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">
-                            Type
-                          </label>
-                          <input
-                            value={jobForm.type}
-                            onChange={(e) => setJobForm({ ...jobForm, type: e.target.value })}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white"
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">
-                            Experience
-                          </label>
-                          <input
-                            value={jobForm.experience}
-                            onChange={(e) => setJobForm({ ...jobForm, experience: e.target.value })}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white"
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-1">
-                          Description
-                        </label>
-                        <textarea
-                          value={jobForm.description}
-                          onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })}
-                          rows={4}
-                          className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white"
-                          required
-                        />
-                      </div>
-
-                      {jobForm.sections.map((section, sectionIndex) => (
-                        <div key={sectionIndex} className="space-y-4">
-                          <div className="flex justify-between items-center">
-                            <input
-                              value={section.title}
-                              onChange={(e) => {
-                                const newSections = [...jobForm.sections]
-                                newSections[sectionIndex].title = e.target.value
-                                setJobForm({ ...jobForm, sections: newSections })
-                              }}
-                              className="text-lg font-semibold text-white bg-transparent border-b border-white/10 focus:outline-none focus:border-violet-500 pb-1"
-                              placeholder="Section Title"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const newSections = jobForm.sections.filter((_, i) => i !== sectionIndex)
-                                setJobForm({ ...jobForm, sections: newSections })
-                              }}
-                              className="text-red-400 hover:text-red-300 transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          {section.points.map((point, pointIndex) => (
-                            <div key={pointIndex} className="flex gap-2">
-                              <input
-                                value={point}
-                                onChange={(e) => {
-                                  const newSections = [...jobForm.sections]
-                                  newSections[sectionIndex].points[pointIndex] = e.target.value
-                                  setJobForm({ ...jobForm, sections: newSections })
-                                }}
-                                className="flex-1 px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white"
-                                placeholder="Add point"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const newSections = [...jobForm.sections]
-                                  newSections[sectionIndex].points = section.points.filter(
-                                    (_, i) => i !== pointIndex
-                                  )
-                                  setJobForm({ ...jobForm, sections: newSections })
-                                }}
-                                className="text-red-400 hover:text-red-300 transition-colors"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ))}
-
-                          <Button
-                            type="button"
-                            onClick={() => {
-                              const newSections = [...jobForm.sections]
-                              newSections[sectionIndex].points.push("")
-                              setJobForm({ ...jobForm, sections: newSections })
-                            }}
-                            className="bg-white/5 hover:bg-white/10 text-white px-4 py-2 rounded-lg"
-                          >
-                            Add Point
-                          </Button>
-                        </div>
-                      ))}
-
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          setJobForm({
-                            ...jobForm,
-                            sections: [...jobForm.sections, { title: "", points: [""] }]
-                          })
-                        }}
-                        className="bg-white/5 hover:bg-white/10 text-white px-4 py-2 rounded-lg"
-                      >
-                        Add Section
-                      </Button>
-
-                      <div className="flex justify-end gap-4">
-                        <Button
-                          type="button"
-                          onClick={() => {
-                            setIsEditingJob(false)
-                            setEditingJobId(null)
-                            setJobForm({
-                              title: "",
-                              department: "",
-                              location: "",
-                              type: "",
-                              experience: "",
-                              description: "",
-                              sections: [
-                                { title: "Responsibilities", points: [""] },
-                                { title: "Requirements", points: [""] },
-                                { title: "Benefits", points: [""] }
-                              ]
-                            })
-                          }}
-                          className="bg-white/5 hover:bg-white/10 text-white px-6 py-2 rounded-lg"
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="submit"
-                          className="bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white px-6 py-2 rounded-lg"
-                        >
-                          {editingJobId ? "Update" : "Create"} Job Listing
-                        </Button>
-                      </div>
-                    </form>
-                  </motion.div>
-                )}
-
-                <div className="grid gap-6">
-                  {jobListings.map((job) => (
-                    <motion.div
-                      key={job._id}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                    >
-                      <div className="flex justify-between items-start mb-4">
-                        <div>
-                          <h3 className="text-xl font-semibold text-white">{job.title}</h3>
-                          <div className="flex gap-4 text-gray-400 mt-2">
-                            <span>{job.department}</span>
-                            <span>{job.location}</span>
-                            <span>{job.type}</span>
-                          </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => handleEditJob(job)}
-                            className="text-violet-400 hover:text-violet-300 transition-colors"
-                          >
-                            <Edit className="w-5 h-5" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteJob(job._id)}
-                            className="text-red-400 hover:text-red-300 transition-colors"
-                          >
-                            <Trash2 className="w-5 h-5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <p className="text-gray-400 mb-4">{job.description}</p>
-
-                      {job.sections.map((section, index) => (
-                        <div key={index} className="mt-4">
-                          <h4 className="text-white font-semibold mb-2">{section.title}:</h4>
-                          <ul className="list-disc list-inside text-gray-400 space-y-1">
-                            {section.points.map((point, pointIndex) => (
-                              <li key={pointIndex}>{point}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </motion.div>
-                  ))}
+                <div className="rounded-xl border border-white/10 bg-gray-900/40 px-4 py-3">
+                  <p className="text-xs text-gray-400">Applications</p>
+                  <p className="text-2xl font-bold text-white">{applications.length}</p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-gray-900/40 px-4 py-3">
+                  <p className="text-xs text-gray-400">Quotes</p>
+                  <p className="text-2xl font-bold text-white">{quotes.length}</p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-gray-900/40 px-4 py-3">
+                  <p className="text-xs text-gray-400">Users</p>
+                  <p className="text-2xl font-bold text-white">{users.length}</p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-gray-900/40 px-4 py-3">
+                  <p className="text-xs text-gray-400">Plans</p>
+                  <p className="text-2xl font-bold text-white">{subscriptionPlans.length}</p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-gray-900/40 px-4 py-3">
+                  <p className="text-xs text-gray-400">Profile Questions</p>
+                  <p className="text-2xl font-bold text-white">{profileQuestions.length}</p>
                 </div>
               </div>
-            </TabsContent>
+            </div>
+          </motion.div>
 
-            <TabsContent value="siteConfig">
-              <div className="space-y-6">
-                <div className="flex justify-between items-center">
-                  <h2 className="text-2xl font-bold text-white">Site Configuration</h2>
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={() => {
-                        if (isEditingSiteConfig) {
-                          handleUpdateSiteConfig()
-                        } else {
-                          setIsEditingSiteConfig(true)
-                        }
-                      }}
-                      className="bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white px-4 py-2 rounded-lg flex items-center gap-2"
+          <Tabs
+            value={activeTab}
+            onValueChange={(nextTab) => {
+              setActiveTab(nextTab)
+              const section = ADMIN_TAB_TO_SECTION[nextTab] || "contacts"
+              navigate(`/admin/${section}`)
+            }}
+            className="w-full"
+          >
+            <div className="mb-8 rounded-2xl border border-white/10 bg-gradient-to-r from-white/10 via-white/5 to-white/10 p-2 backdrop-blur-sm shadow-[0_0_0_1px_rgba(255,255,255,0.02)_inset]">
+              <TabsList className="w-full space-x-2 justify-start gap-2 overflow-x-auto bg-transparent p-0 h-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {Object.entries(ADMIN_TAB_META).map(([tabValue, tabMeta]) => {
+                  const Icon = tabMeta.icon
+                  return (
+                    <TabsTrigger
+                      key={tabValue}
+                      value={tabValue}
+                      className="shrink-0 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-gray-200 transition-all hover:bg-white/10 hover:text-white data-[state=active]:border-violet-300/30 data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-violet-900/30"
                     >
-                      {isEditingSiteConfig ? (
-                        <>
-                          <Save className="w-4 h-4" />
-                          Save All Changes
-                        </>
-                      ) : (
-                        <>
-                          <Edit className="w-4 h-4" />
-                          Edit Configuration
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </div>
+                      <Icon className="h-4 w-4" />
+                      <span className="whitespace-nowrap text-sm font-medium">{tabMeta.label}</span>
+                    </TabsTrigger>
+                  )
+                })}
+              </TabsList>
+            </div>
 
-                <div className="grid gap-6 max-h-[calc(100vh-200px)] overflow-y-auto pr-4">
-                  {/* Company Section */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                  >
-                    <h3 className="text-xl font-semibold text-white mb-4">Company Information</h3>
-                    <div className="grid md:grid-cols-2 gap-6">
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">Company Name</label>
-                          <input
-                            type="text"
-                            value={siteConfiguration.company.name}
-                            onChange={(e) => updateConfigValue('company.name', e.target.value)}
-                            disabled={!isEditingSiteConfig}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">Description</label>
-                          <textarea
-                            value={siteConfiguration.company.description}
-                            onChange={(e) => updateConfigValue('company.description', e.target.value)}
-                            disabled={!isEditingSiteConfig}
-                            rows={3}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                          />
-                        </div>
-                      </div>
+            <AdminContactsSection contacts={contacts} />
+            <AdminApplicationsSection applications={applications} />
+            <AdminQuotesSection quotes={quotes} />
+            <AdminUsersSection
+              users={users}
+              usersPagination={usersPagination}
+              isFetchingUsers={isFetchingUsers}
+              fetchAdminUsers={fetchAdminUsers}
+              selectedUserId={selectedUserId}
+              selectedUserView={selectedUserView}
+              navigateToUserProfile={navigateToUserProfile}
+              navigateToUserSubscriptions={navigateToUserSubscriptions}
+              navigateToUserTimeline={navigateToUserTimeline}
+              navigateToUserServices={navigateToUserServices}
+              navigateToUsersList={navigateToUsersList}
+            />
+            <AdminServicesSection
+              selectedUserId={selectedServiceUserId}
+              navigateToUserProfile={navigateToUserProfile}
+              navigateToUserServices={navigateToUserServices}
+              navigateToUsersList={navigateToUsersList}
+            />
+            <AdminAssetsSection />
+            <AdminSubscriptionSection
+              fetchSubscriptionPlans={fetchSubscriptionPlans}
+              isFetchingPlans={isFetchingPlans}
+              handleStartCreatePlan={handleStartCreatePlan}
+              editingSubscriptionPlanId={editingSubscriptionPlanId}
+              subscriptionPlanFormRef={subscriptionPlanFormRef}
+              handleCancelPlanEdit={handleCancelPlanEdit}
+              subscriptionPlanForm={subscriptionPlanForm}
+              setSubscriptionPlanForm={setSubscriptionPlanForm}
+              subscriptionPlanErrors={subscriptionPlanErrors}
+              handleAddPlanLimit={handleAddPlanLimit}
+              handlePlanLimitChange={handlePlanLimitChange}
+              handleRemovePlanLimit={handleRemovePlanLimit}
+              generateLimitKeyFromLabel={generateLimitKeyFromLabel}
+              handleSaveSubscriptionPlan={handleSaveSubscriptionPlan}
+              isSavingPlan={isSavingPlan}
+              subscriptionPlans={subscriptionPlans}
+              handleEditPlan={handleEditPlan}
+              handleTogglePlanActivation={handleTogglePlanActivation}
+            />
+            <AdminProfileQuestionsSection
+              profileQuestions={profileQuestions}
+              isFetchingProfileQuestions={isFetchingProfileQuestions}
+              fetchProfileQuestions={fetchProfileQuestions}
+              editingProfileQuestionId={editingProfileQuestionId}
+              profileQuestionForm={profileQuestionForm}
+              setProfileQuestionForm={setProfileQuestionForm}
+              profileQuestionErrors={profileQuestionErrors}
+              isSavingProfileQuestion={isSavingProfileQuestion}
+              handleStartCreateProfileQuestion={handleStartCreateProfileQuestion}
+              handleEditProfileQuestion={handleEditProfileQuestion}
+              handleCancelProfileQuestionEdit={handleCancelProfileQuestionEdit}
+              handleSaveProfileQuestion={handleSaveProfileQuestion}
+              handleDeleteProfileQuestion={handleDeleteProfileQuestion}
+            />
 
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">Logo Text</label>
-                          <input
-                            type="text"
-                            value={siteConfiguration.company.logo.text}
-                            onChange={(e) => updateConfigValue('company.logo.text', e.target.value)}
-                            disabled={!isEditingSiteConfig}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">Full Logo Text</label>
-                          <input
-                            type="text"
-                            value={siteConfiguration.company.logo.fullText}
-                            onChange={(e) => updateConfigValue('company.logo.fullText', e.target.value)}
-                            disabled={!isEditingSiteConfig}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                                        {/* Contact Information Section */}
-                                        <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10 mt-6"
-                    >
-                      <h3 className="text-xl font-semibold text-white mb-4">Contact Information</h3>
-                      <div className="grid md:grid-cols-2 gap-6">
-                        <div className="space-y-4">
-                          <div>
-                            <label className="block text-sm font-medium text-gray-300 mb-1">Primary Email</label>
-                            <input
-                              type="email"
-                              value={siteConfiguration.company.contact.email.primary}
-                              onChange={(e) => updateConfigValue('company.contact.email.primary', e.target.value)}
-                              disabled={!isEditingSiteConfig}
-                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-300 mb-1">Support Email</label>
-                            <input
-                              type="email"
-                              value={siteConfiguration.company.contact.email.support}
-                              onChange={(e) => updateConfigValue('company.contact.email.support', e.target.value)}
-                              disabled={!isEditingSiteConfig}
-                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-300 mb-1">Primary Phone</label>
-                            <input
-                              type="tel"
-                              value={siteConfiguration.company.contact.phone.primary}
-                              onChange={(e) => updateConfigValue('company.contact.phone.primary', e.target.value)}
-                              disabled={!isEditingSiteConfig}
-                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-300 mb-1">Support Phone</label>
-                            <input
-                              type="tel"
-                              value={siteConfiguration.company.contact.phone.support}
-                              onChange={(e) => updateConfigValue('company.contact.phone.support', e.target.value)}
-                              disabled={!isEditingSiteConfig}
-                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-4">
-                          <div>
-                            <label className="block text-sm font-medium text-gray-300 mb-1">Street Address</label>
-                            <input
-                              type="text"
-                              value={siteConfiguration.company.contact.address.street}
-                              onChange={(e) => updateConfigValue('company.contact.address.street', e.target.value)}
-                              disabled={!isEditingSiteConfig}
-                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-300 mb-1">City</label>
-                            <input
-                              type="text"
-                              value={siteConfiguration.company.contact.address.city}
-                              onChange={(e) => updateConfigValue('company.contact.address.city', e.target.value)}
-                              disabled={!isEditingSiteConfig}
-                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                            />
-                          </div>
-                          <div className="grid grid-cols-2 gap-4">
-                            <div>
-                              <label className="block text-sm font-medium text-gray-300 mb-1">State</label>
-                              <input
-                                type="text"
-                                value={siteConfiguration.company.contact.address.state}
-                                onChange={(e) => updateConfigValue('company.contact.address.state', e.target.value)}
-                                disabled={!isEditingSiteConfig}
-                                className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-sm font-medium text-gray-300 mb-1">ZIP Code</label>
-                              <input
-                                type="text"
-                                value={siteConfiguration.company.contact.address.zip}
-                                onChange={(e) => updateConfigValue('company.contact.address.zip', e.target.value)}
-                                disabled={!isEditingSiteConfig}
-                                className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                              />
-                            </div>
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-300 mb-1">Country</label>
-                            <input
-                              type="text"
-                              value={siteConfiguration.company.contact.address.country}
-                              onChange={(e) => updateConfigValue('company.contact.address.country', e.target.value)}
-                              disabled={!isEditingSiteConfig}
-                              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </motion.div>
-
-                    {/* Social Media Links Section */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10 mt-6"
-                    >
-                      <h3 className="text-xl font-semibold text-white mb-4">Social Media Links</h3>
-                      <div className="grid md:grid-cols-2 gap-6">
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">Facebook</label>
-                          <input
-                            type="url"
-                            value={siteConfiguration.company.social.facebook}
-                            onChange={(e) => updateConfigValue('company.social.facebook', e.target.value)}
-                            disabled={!isEditingSiteConfig}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">Twitter</label>
-                          <input
-                            type="url"
-                            value={siteConfiguration.company.social.twitter}
-                            onChange={(e) => updateConfigValue('company.social.twitter', e.target.value)}
-                            disabled={!isEditingSiteConfig}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">LinkedIn</label>
-                          <input
-                            type="url"
-                            value={siteConfiguration.company.social.linkedin}
-                            onChange={(e) => updateConfigValue('company.social.linkedin', e.target.value)}
-                            disabled={!isEditingSiteConfig}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-300 mb-1">Instagram</label>
-                          <input
-                            type="url"
-                            value={siteConfiguration.company.social.instagram}
-                            onChange={(e) => updateConfigValue('company.social.instagram', e.target.value)}
-                            disabled={!isEditingSiteConfig}
-                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                          />
-                        </div>
-                      </div>
-                    </motion.div>
-
-                    {/* Navigation Section */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10 mt-6"
-                    >
-                      <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-xl font-semibold text-white">Navigation</h3>
-                      </div>
-
-                      <div className="space-y-6">
-                        <div>
-                          <div className="flex justify-between items-center mb-3">
-                            <h4 className="text-lg font-medium text-white">Company Links</h4>
-                            {isEditingSiteConfig && (
-                              <Button
-                                onClick={() => {
-                                  const newConfig = { ...siteConfiguration }
-                                  newConfig.navigation.company.push({ name: "", href: "" })
-                                  setSiteConfiguration(newConfig)
-                                }}
-                                className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md flex items-center gap-2"
-                              >
-                                <Plus className="w-4 h-4" /> Add Link
-                              </Button>
-                            )}
-                          </div>
-                          <div className="space-y-3">
-                            {siteConfiguration.navigation.company.map((link, index) => (
-                              <div key={index} className="flex items-center gap-3">
-                                <input
-                                  type="text"
-                                  value={link.name}
-                                  onChange={(e) => {
-                                    const newConfig = { ...siteConfiguration }
-                                    newConfig.navigation.company[index].name = e.target.value
-                                    setSiteConfiguration(newConfig)
-                                  }}
-                                  placeholder="Link Name"
-                                  disabled={!isEditingSiteConfig}
-                                  className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                />
-                                <input
-                                  type="text"
-                                  value={link.href}
-                                  onChange={(e) => {
-                                    const newConfig = { ...siteConfiguration }
-                                    newConfig.navigation.company[index].href = e.target.value
-                                    setSiteConfiguration(newConfig)
-                                  }}
-                                  placeholder="Link URL"
-                                  disabled={!isEditingSiteConfig}
-                                  className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                />
-                                {isEditingSiteConfig && (
-                                  <Button
-                                    onClick={() => {
-                                      const newConfig = { ...siteConfiguration }
-                                      newConfig.navigation.company.splice(index, 1)
-                                      setSiteConfiguration(newConfig)
-                                    }}
-                                    className="text-red-400 hover:text-red-300 transition-colors"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </Button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="flex justify-between items-center mb-3">
-                            <h4 className="text-lg font-medium text-white">Service Links</h4>
-                            {isEditingSiteConfig && (
-                              <Button
-                                onClick={() => {
-                                  const newConfig = { ...siteConfiguration }
-                                  newConfig.navigation.services.push({ name: "" })
-                                  setSiteConfiguration(newConfig)
-                                }}
-                                className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md flex items-center gap-2"
-                              >
-                                <Plus className="w-4 h-4" /> Add Link
-                              </Button>
-                            )}
-                          </div>
-                          <div className="space-y-3">
-                            {siteConfiguration.navigation.services.map((link, index) => (
-                              <div key={index} className="flex items-center gap-3">
-                                <input
-                                  type="text"
-                                  value={link.name}
-                                  onChange={(e) => {
-                                    const newConfig = { ...siteConfiguration }
-                                    newConfig.navigation.services[index].name = e.target.value
-                                    setSiteConfiguration(newConfig)
-                                  }}
-                                  placeholder="Link Name"
-                                  disabled={!isEditingSiteConfig}
-                                  className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                />
-                                {isEditingSiteConfig && (
-                                  <Button
-                                    onClick={() => {
-                                      const newConfig = { ...siteConfiguration }
-                                      newConfig.navigation.services.splice(index, 1)
-                                      setSiteConfiguration(newConfig)
-                                    }}
-                                    className="text-red-400 hover:text-red-300 transition-colors"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </Button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </motion.div>
-
-                    {/* Services Section */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                    >
-                      <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-xl font-semibold text-white">Services</h3>
-                        {isEditingSiteConfig && (
-                          <Button
-                            onClick={() => {
-                              const newConfig = { ...siteConfiguration }
-                              newConfig.services.push({
-                                icon: "",
-                                title: "",
-                                description: ""
-                              })
-                              setSiteConfiguration(newConfig)
-                            }}
-                            className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md flex items-center gap-2"
-                          >
-                            <Plus className="w-4 h-4" /> Add Service
-                          </Button>
-                        )}
-                      </div>
-
-                      <div className="grid gap-4">
-                        {siteConfiguration.services.map((service, index) => (
-                          <div key={index} className="bg-white/5 rounded-lg p-4 space-y-3">
-                            <div className="flex justify-between items-start">
-                              <div className="flex-1 space-y-3">
-                                <div>
-                                  <label className="block text-sm font-medium text-gray-300 mb-1">Icon Name</label>
-                                  <input
-                                    type="text"
-                                    value={service.icon}
-                                    onChange={(e) => {
-                                      const newConfig = { ...siteConfiguration }
-                                      newConfig.services[index].icon = e.target.value
-                                      setSiteConfiguration(newConfig)
-                                    }}
-                                    disabled={!isEditingSiteConfig}
-                                    className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-sm font-medium text-gray-300 mb-1">Title</label>
-                                  <input
-                                    type="text"
-                                    value={service.title}
-                                    onChange={(e) => {
-                                      const newConfig = { ...siteConfiguration }
-                                      newConfig.services[index].title = e.target.value
-                                      setSiteConfiguration(newConfig)
-                                    }}
-                                    disabled={!isEditingSiteConfig}
-                                    className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-sm font-medium text-gray-300 mb-1">Description</label>
-                                  <textarea
-                                    value={service.description}
-                                    onChange={(e) => {
-                                      const newConfig = { ...siteConfiguration }
-                                      newConfig.services[index].description = e.target.value
-                                      setSiteConfiguration(newConfig)
-                                    }}
-                                    disabled={!isEditingSiteConfig}
-                                    rows={2}
-                                    className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                  />
-                                </div>
-                              </div>
-                              {isEditingSiteConfig && (
-                                <Button
-                                  onClick={() => {
-                                    const newConfig = { ...siteConfiguration }
-                                    newConfig.services.splice(index, 1)
-                                    setSiteConfiguration(newConfig)
-                                  }}
-                                  className="text-red-400 hover:text-red-300 transition-colors ml-4"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </motion.div>
-
-                    {/* Products Section */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                    >
-                      <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-xl font-semibold text-white">Products</h3>
-                        {isEditingSiteConfig && (
-                          <Button
-                            onClick={() => {
-                              const newConfig = { ...siteConfiguration }
-                              newConfig.products.push({
-                                id: "",
-                                name: "",
-                                shortDescription: "",
-                                description: "",
-                                features: [],
-                                image: "",
-                                technologies: [],
-                                category: "",
-                                tags: [],
-                                learnMoreLink: ""
-                              })
-                              setSiteConfiguration(newConfig)
-                            }}
-                            className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md flex items-center gap-2"
-                          >
-                            <Plus className="w-4 h-4" /> Add Product
-                          </Button>
-                        )}
-                      </div>
-
-                      <div className="grid gap-6">
-                        {siteConfiguration.products.map((product, index) => (
-                          <div key={index} className="bg-white/5 rounded-lg p-4 space-y-4">
-                            <div className="flex justify-between items-start">
-                              <div className="flex-1 grid md:grid-cols-2 gap-4">
-                                <div className="space-y-3">
-                                  <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-1">Product ID</label>
-                                    <input
-                                      type="text"
-                                      value={product.id}
-                                      onChange={(e) => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.products[index].id = e.target.value
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      disabled={!isEditingSiteConfig}
-                                      className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-1">Name</label>
-                                    <input
-                                      type="text"
-                                      value={product.name}
-                                      onChange={(e) => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.products[index].name = e.target.value
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      disabled={!isEditingSiteConfig}
-                                      className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-1">Short Description</label>
-                                    <input
-                                      type="text"
-                                      value={product.shortDescription}
-                                      onChange={(e) => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.products[index].shortDescription = e.target.value
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      disabled={!isEditingSiteConfig}
-                                      className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                    />
-                                  </div>
-                                </div>
-                                <div className="space-y-3">
-                                  <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-1">Description</label>
-                                    <textarea
-                                      value={product.description}
-                                      onChange={(e) => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.products[index].description = e.target.value
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      disabled={!isEditingSiteConfig}
-                                      rows={3}
-                                      className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-1">Image URL</label>
-                                    <input
-                                      type="text"
-                                      value={product.image}
-                                      onChange={(e) => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.products[index].image = e.target.value
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      disabled={!isEditingSiteConfig}
-                                      className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                    />
-                                  </div>
-                                </div>
-                              </div>
-                              {isEditingSiteConfig && (
-                                <Button
-                                  onClick={() => {
-                                    const newConfig = { ...siteConfiguration }
-                                    newConfig.products.splice(index, 1)
-                                    setSiteConfiguration(newConfig)
-                                  }}
-                                  className="text-red-400 hover:text-red-300 transition-colors ml-4"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
-                              )}
-                            </div>
-
-                            <div className="grid md:grid-cols-2 gap-4">
-                              <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-1">Features</label>
-                                <div className="space-y-2">
-                                  {product.features.map((feature, featureIndex) => (
-                                    <div key={featureIndex} className="flex gap-2">
-                                      <input
-                                        type="text"
-                                        value={feature}
-                                        onChange={(e) => {
-                                          const newConfig = { ...siteConfiguration }
-                                          newConfig.products[index].features[featureIndex] = e.target.value
-                                          setSiteConfiguration(newConfig)
-                                        }}
-                                        disabled={!isEditingSiteConfig}
-                                        className="flex-1 px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                      />
-                                      {isEditingSiteConfig && (
-                                        <Button
-                                          onClick={() => {
-                                            const newConfig = { ...siteConfiguration }
-                                            newConfig.products[index].features.splice(featureIndex, 1)
-                                            setSiteConfiguration(newConfig)
-                                          }}
-                                          className="text-red-400 hover:text-red-300 transition-colors"
-                                        >
-                                          <X className="w-4 h-4" />
-                                        </Button>
-                                      )}
-                                    </div>
-                                  ))}
-                                  {isEditingSiteConfig && (
-                                    <Button
-                                      onClick={() => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.products[index].features.push("")
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      className="w-full bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md"
-                                    >
-                                      Add Feature
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-1">Technologies</label>
-                                <div className="space-y-2">
-                                  {product.technologies.map((tech, techIndex) => (
-                                    <div key={techIndex} className="flex gap-2">
-                                      <input
-                                        type="text"
-                                        value={tech.name}
-                                        onChange={(e) => {
-                                          const newConfig = { ...siteConfiguration }
-                                          newConfig.products[index].technologies[techIndex] = e.target.value
-                                          setSiteConfiguration(newConfig)
-                                        }}
-                                        disabled={!isEditingSiteConfig}
-                                        className="flex-1 px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                      />
-                                      {isEditingSiteConfig && (
-                                        <Button
-                                          onClick={() => {
-                                            const newConfig = { ...siteConfiguration }
-                                            newConfig.products[index].technologies.splice(techIndex, 1)
-                                            setSiteConfiguration(newConfig)
-                                          }}
-                                          className="text-red-400 hover:text-red-300 transition-colors"
-                                        >
-                                          <X className="w-4 h-4" />
-                                        </Button>
-                                      )}
-                                    </div>
-                                  ))}
-                                  {isEditingSiteConfig && (
-                                    <Button
-                                      onClick={() => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.products[index].technologies.push("")
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      className="w-full bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md"
-                                    >
-                                      Add Technology
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </motion.div>
-
-                    {/* Tech Stack Section */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
-                    >
-                      <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-xl font-semibold text-white">Tech Stack</h3>
-                        {isEditingSiteConfig && (
-                          <Button
-                            onClick={() => {
-                              const newConfig = { ...siteConfiguration }
-                              newConfig.techStack.categories.push({
-                                name: "",
-                                icon: "",
-                                technologies: []
-                              })
-                              setSiteConfiguration(newConfig)
-                            }}
-                            className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md flex items-center gap-2"
-                          >
-                            <Plus className="w-4 h-4" /> Add Category
-                          </Button>
-                        )}
-                      </div>
-
-                      <div className="grid gap-6">
-                        {siteConfiguration.techStack.categories.map((category, categoryIndex) => (
-                          <div key={categoryIndex} className="bg-white/5 rounded-lg p-4 space-y-4">
-                            <div className="flex justify-between items-start">
-                              <div className="flex-1 space-y-3">
-                                <div className="grid md:grid-cols-2 gap-4">
-                                  <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-1">Category Name</label>
-                                    <input
-                                      type="text"
-                                      value={category.name}
-                                      onChange={(e) => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.techStack.categories[categoryIndex].name = e.target.value
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      disabled={!isEditingSiteConfig}
-                                      className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-1">Icon</label>
-                                    <input
-                                      type="text"
-                                      value={category.icon}
-                                      onChange={(e) => {
-                                        const newConfig = { ...siteConfiguration }
-                                        newConfig.techStack.categories[categoryIndex].icon = e.target.value
-                                        setSiteConfiguration(newConfig)
-                                      }}
-                                      disabled={!isEditingSiteConfig}
-                                      className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                    />
-                                  </div>
-                                </div>
-
-                                <div>
-                                  <div className="flex justify-between items-center mb-2">
-                                    <label className="block text-sm font-medium text-gray-300">Technologies</label>
-                                    {isEditingSiteConfig && (
-                                      <Button
-                                        onClick={() => {
-                                          const newConfig = { ...siteConfiguration }
-                                          newConfig.techStack.categories[categoryIndex].technologies.push({
-                                            name: "",
-                                            logo: ""
-                                          })
-                                          setSiteConfiguration(newConfig)
-                                        }}
-                                        className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-2 py-1 rounded-md flex items-center gap-1 text-sm"
-                                      >
-                                        <Plus className="w-3 h-3" /> Add Tech
-                                      </Button>
-                                    )}
-                                  </div>
-                                  <div className="space-y-3">
-                                    {category.technologies.map((tech, techIndex) => (
-                                      <div key={techIndex} className="flex gap-3">
-                                        <div className="flex-1">
-                                          <input
-                                            type="text"
-                                            value={tech.name}
-                                            onChange={(e) => {
-                                              const newConfig = { ...siteConfiguration }
-                                              newConfig.techStack.categories[categoryIndex].technologies[techIndex].name = e.target.value
-                                              setSiteConfiguration(newConfig)
-                                            }}
-                                            placeholder="Technology Name"
-                                            disabled={!isEditingSiteConfig}
-                                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                          />
-                                        </div>
-                                        <div className="flex-1">
-                                          <input
-                                            type="text"
-                                            value={tech.logo}
-                                            onChange={(e) => {
-                                              const newConfig = { ...siteConfiguration }
-                                              newConfig.techStack.categories[categoryIndex].technologies[techIndex].logo = e.target.value
-                                              setSiteConfiguration(newConfig)
-                                            }}
-                                            placeholder="Logo URL"
-                                            disabled={!isEditingSiteConfig}
-                                            className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
-                                          />
-                                        </div>
-                                        {isEditingSiteConfig && (
-                                          <Button
-                                            onClick={() => {
-                                              const newConfig = { ...siteConfiguration }
-                                              newConfig.techStack.categories[categoryIndex].technologies.splice(techIndex, 1)
-                                              setSiteConfiguration(newConfig)
-                                            }}
-                                            className="text-red-400 hover:text-red-300 transition-colors"
-                                          >
-                                            <X className="w-4 h-4" />
-                                          </Button>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              </div>
-                              {isEditingSiteConfig && (
-                                <Button
-                                  onClick={() => {
-                                    const newConfig = { ...siteConfiguration }
-                                    newConfig.techStack.categories.splice(categoryIndex, 1)
-                                    setSiteConfiguration(newConfig)
-                                  }}
-                                  className="text-red-400 hover:text-red-300 transition-colors ml-4"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </motion.div>
-                  </motion.div>
-                </div>
-              </div>
-            </TabsContent>
-          </Tabs>
+                        <AdminJobsSection
+              setIsEditingJob={setIsEditingJob}
+              isEditingJob={isEditingJob}
+              editingJobId={editingJobId}
+              setEditingJobId={setEditingJobId}
+              setJobForm={setJobForm}
+              handleUpdateJob={handleUpdateJob}
+              handleCreateJob={handleCreateJob}
+              jobForm={jobForm}
+              handleEditJob={handleEditJob}
+              handleDeleteJob={handleDeleteJob}
+              jobListings={jobListings}
+            />
+            <AdminSiteConfigSection
+              isEditingSiteConfig={isEditingSiteConfig}
+              handleUpdateSiteConfig={handleUpdateSiteConfig}
+              setIsEditingSiteConfig={setIsEditingSiteConfig}
+              siteConfiguration={siteConfiguration}
+              updateConfigValue={updateConfigValue}
+              setSiteConfiguration={setSiteConfiguration}
+            />
+</Tabs>
         </div>
       </div>
     </div>
