@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Clock3,
   Sparkles,
-  ShieldCheck,
   AlertTriangle,
   Download,
   ExternalLink,
@@ -21,12 +20,6 @@ const METRIC_ICONS = {
   jobsMatched: BriefcaseBusiness,
   applicationsSubmitted: CheckCircle2,
   resumeUpdates: FileText,
-}
-
-const STATUS_STYLES = {
-  completed: "border-emerald-300/40 bg-emerald-500/15 text-emerald-100",
-  in_progress: "border-amber-300/40 bg-amber-500/15 text-amber-100",
-  pending: "border-sky-300/40 bg-sky-500/15 text-sky-100",
 }
 
 const STATUS_LABELS = {
@@ -523,27 +516,7 @@ const ServiceTrackingPage = () => {
           </div>
         </section>
 
-        <section className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-          <aside className="rounded-2xl border border-white/10 bg-white/5 p-5 h-[21rem] flex flex-col">
-            <div className="flex items-center gap-2 mb-4">
-              <ShieldCheck className="w-5 h-5 text-violet-300" />
-              <h2 className="text-lg font-semibold text-white">Entitlements</h2>
-            </div>
-            <ul className="space-y-3 flex-1 min-h-0 overflow-y-auto -mr-5 pr-5 [scrollbar-width:thin] [scrollbar-color:rgba(167,139,250,0.55)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-violet-300/50 hover:[&::-webkit-scrollbar-thumb]:bg-violet-300/70">
-              {(tracking.entitlements || []).map((item) => (
-                <li key={item.id} className="rounded-xl border border-white/10 bg-gray-900/30 p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm text-white">{item.title}</p>
-                    <span className={`text-[11px] px-2 py-1 rounded-full border ${STATUS_STYLES[item.status] || STATUS_STYLES.pending}`}>
-                      {String(item.status || "pending").replaceAll("_", " ")}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-400 mt-2">{item.note}</p>
-                </li>
-              ))}
-            </ul>
-          </aside>
-
+        <section className="mt-6">
           <div className="rounded-2xl border border-white/10 bg-white/5 p-5 h-[21rem] flex flex-col">
             <div className="flex items-center gap-2 mb-4">
               <CheckCircle2 className="w-5 h-5 text-violet-300" />
