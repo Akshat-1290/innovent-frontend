@@ -705,6 +705,11 @@ export default function AdminUsersSection({
                           Suspended
                         </span>
                       ) : null}
+                      {user?.authProviders?.google ? (
+                        <span className="text-[11px] px-2 py-1 rounded-full border border-violet-300/35 bg-violet-500/10 text-violet-100">
+                          Google
+                        </span>
+                      ) : null}
                     </div>
                     <p className="text-sm text-gray-300 flex items-center gap-2">
                       <Mail className="w-4 h-4 text-violet-300" />
@@ -836,6 +841,23 @@ export default function AdminUsersSection({
                         <p className="text-white">
                           {userProfileData.profile?.experienceYears ?? "N/A"} years
                         </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-400">Connected Accounts</p>
+                        <div className="flex flex-wrap gap-2 mt-1">
+                          <span className="text-[11px] px-2 py-1 rounded-full border border-emerald-300/35 bg-emerald-500/10 text-emerald-100">
+                            Password
+                          </span>
+                          {userProfileData?.user?.authProviders?.google ? (
+                            <span className="text-[11px] px-2 py-1 rounded-full border border-violet-300/35 bg-violet-500/10 text-violet-100">
+                              Google
+                            </span>
+                          ) : (
+                            <span className="text-[11px] px-2 py-1 rounded-full border border-white/20 bg-white/5 text-gray-300">
+                              Google not connected
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 

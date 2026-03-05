@@ -2,7 +2,7 @@ import { motion } from "framer-motion"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { useEffect, useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { toast } from "react-hot-toast"
 import { useAuth } from "@/hooks/useAuth"
 import { apiClient } from "@/lib/apiClient"
@@ -10,8 +10,11 @@ import { apiClient } from "@/lib/apiClient"
 export default function AuthPage() {
   const navigate = useNavigate()
   const { mode } = useParams()
+  const [searchParams] = useSearchParams()
   const { isAuthenticated, isAuthChecking, setSession, suspension, setSuspendedState, clearSuspension } = useAuth()
+  const backendUrl = String(import.meta.env.VITE_BACKEND_URL || "").replace(/\/+$/, "")
   const [isLoggingIn, setIsLoggingIn] = useState(false)
+  const [isGoogleAuthLoading, setIsGoogleAuthLoading] = useState(false)
   const [loginForm, setLoginForm] = useState({
     email: "",
     password: "",
@@ -56,6 +59,68 @@ export default function AuthPage() {
     }
   }, [isAuthenticated, isAuthChecking, navigate])
 
+  useEffect(() => {
+    let isDisposed = false
+    const oauthProvider = String(searchParams.get("oauth") || "").toLowerCase()
+    if (oauthProvider !== "google") return undefined
+
+    const oauthToken = String(searchParams.get("oauthToken") || "")
+    const oauthError = String(searchParams.get("oauthError") || "")
+    const oauthMessage = String(searchParams.get("oauthMessage") || "")
+
+    const handleOauthFlow = async () => {
+      if (oauthError) {
+        if (oauthError === "SUSPENDED_ACCOUNT") {
+          setSuspendedState({
+            message: oauthMessage || "Your account has been suspended by admin",
+            suspension: {
+              reason: String(searchParams.get("suspensionReason") || ""),
+              suspendedAt: searchParams.get("suspendedAt") || null,
+            },
+          })
+        }
+        toast.error(oauthMessage || "Google authentication failed")
+        navigate("/auth/login", { replace: true })
+        return
+      }
+
+      if (!oauthToken) return
+
+      try {
+        setIsGoogleAuthLoading(true)
+        if (!backendUrl) {
+          throw new Error("Backend URL is not configured")
+        }
+        const response = await fetch(`${backendUrl}/api/auth/me`, {
+          method: "GET",
+          headers: { "x-auth-token": oauthToken },
+        })
+        const data = await response.json().catch(() => null)
+
+        if (!response.ok || !data?.success || !data?.user) {
+          throw new Error(data?.message || "Unable to complete Google login")
+        }
+
+        if (isDisposed) return
+        setSession({ token: oauthToken, user: data.user, remember: true })
+        toast.success(oauthMessage || "Logged in with Google")
+        navigate("/", { replace: true })
+      } catch (error) {
+        if (isDisposed) return
+        console.error("Google OAuth completion error:", error)
+        toast.error(error.message || "Unable to complete Google login")
+        navigate("/auth/login", { replace: true })
+      } finally {
+        if (!isDisposed) setIsGoogleAuthLoading(false)
+      }
+    }
+
+    handleOauthFlow()
+    return () => {
+      isDisposed = true
+    }
+  }, [searchParams, backendUrl, navigate, setSession, setSuspendedState])
+
   const activeTab = mode === "login" ? "login" : "signup"
 
   const handleTabChange = (value) => {
@@ -70,6 +135,14 @@ export default function AuthPage() {
 
   const toggleAuthMode = () => {
     navigate(activeTab === "login" ? "/auth/sign-up" : "/auth/login")
+  }
+
+  const handleGoogleAuthStart = () => {
+    if (!backendUrl) {
+      toast.error("Backend URL is not configured for Google login")
+      return
+    }
+    window.location.href = `${backendUrl}/api/auth/google`
   }
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -113,6 +186,17 @@ export default function AuthPage() {
           setSuspendedState(data)
           setLoginErrors({ form: data?.message || "Your account is suspended" })
           throw new Error(data?.message || "Your account is suspended")
+        }
+        if (data?.code === "GOOGLE_ACCOUNT_PASSWORD_LOGIN") {
+          setLoginErrors({
+            form:
+              data?.message ||
+              "This account is linked with Google. Continue with Google or reset password.",
+          })
+          throw new Error(
+            data?.message ||
+              "This account is linked with Google. Continue with Google or reset password."
+          )
         }
         const message = data.message || "Login failed"
         if (data?.verificationRequired) {
@@ -879,7 +963,7 @@ export default function AuthPage() {
             </Tabs>
 
             {/* Social Sign In */}
-            {/* <div className="mt-8">
+            <div className="mt-8">
               <div className="relative mb-6">
                 <div className="absolute inset-0 flex items-center">
                   <div className="w-full border-t border-gray-600"></div>
@@ -889,19 +973,37 @@ export default function AuthPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <button className="flex items-center justify-center px-4 py-2 border border-gray-600 rounded-lg text-gray-300 hover:bg-gray-700 hover:border-gray-500 transition-colors">
-                  <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M15.545 6.558a9.42 9.42 0 01.139 1.626c0 2.389-.187 4.775-.567 7.21H4.716v-7.21h2.4V9.8h2.653V8.11c0-1.052.575-2.627 1.591-2.627h2.922V7.9h-1.6c-.664 0-.857.475-.857 1.222v1.467h2.457l-.37 2.559h-2.087v7.21h3.647c.505-1.37.8-2.763.spx-4.164.5" />
+              <Button
+                type="button"
+                onClick={handleGoogleAuthStart}
+                disabled={isGoogleAuthLoading}
+                className="w-full h-11 bg-white hover:bg-gray-100 text-gray-900 border border-gray-300 rounded-lg shadow-sm transition-all"
+              >
+                <span className="inline-flex items-center justify-center gap-2.5">
+                  <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#EA4335"
+                      d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6.1-2.8-6.1-6.2s2.8-6.2 6.1-6.2c1.9 0 3.2.8 3.9 1.5l2.7-2.6C17 2.9 14.7 2 12 2 6.9 2 2.8 6.2 2.8 11.4S6.9 20.8 12 20.8c6.9 0 9.2-4.9 9.2-7.4 0-.5 0-.9-.1-1.2H12z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M2.8 11.4c0 1.7.4 3.2 1.2 4.6l3.8-2.9c-.3-.6-.5-1.2-.5-1.7s.2-1.2.5-1.7L4 6.8c-.8 1.4-1.2 2.9-1.2 4.6z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M12 20.8c2.7 0 4.9-.9 6.5-2.4l-3.2-2.5c-.9.6-2 .9-3.3.9-2.6 0-4.8-1.8-5.6-4.2l-3.8 2.9c1.6 3.2 4.8 5.3 9.4 5.3z"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M18.5 18.4c1.9-1.8 2.7-4.4 2.7-7 0-.5 0-.9-.1-1.2H12v3.9h5.5c-.2 1.1-.9 2.8-2.2 3.9l3.2 2.4z"
+                    />
                   </svg>
-                </button>
-                <button className="flex items-center justify-center px-4 py-2 border border-gray-600 rounded-lg text-gray-300 hover:bg-gray-700 hover:border-gray-500 transition-colors">
-                  <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M10 0C4.477 0 0 4.485 0 10c0 4.941 3.172 9.128 7.5 10.437-.103-.867-.194-2.196.041-3.123.217-.934 1.397-5.918 1.397-5.918s-.359-.719-.359-1.782c0-1.668.967-2.914 2.171-2.914 1.023 0 1.518.768 1.518 1.681 0 1.024-.652 2.555-.99 3.969-.281 1.199.6 2.176 1.78 2.176 2.135 0 3.776-2.25 3.776-5.496 0-2.873-2.062-4.882-5.012-4.882-3.414 0-5.418 2.561-5.418 5.207 0 1.031.397 2.138.893 2.738.098.119.112.224.083.345l-.333 1.36c-.053.22-.174.267-.402.161-1.499-.698-2.436-2.889-2.436-4.649 0-3.785 2.75-7.262 7.929-7.262 4.163 0 7.398 2.967 7.398 6.931 0 4.136-2.607 7.464-6.227 7.464-1.216 0-2.359-.631-2.75-1.378l-.748 2.853c-.271 1.043-1.002 2.35-1.492 3.146 1.124.347 2.317.535 3.554.535 5.523 0 10-4.477 10-10S15.523 0 10 0z" />
-                  </svg>
-                </button>
-              </div>
-            </div> */}
+                  <span className="font-medium">
+                    {isGoogleAuthLoading ? "Completing Google sign in..." : "Continue with Google"}
+                  </span>
+                </span>
+              </Button>
+            </div>
           </div>
 
           {/* Footer Text */}

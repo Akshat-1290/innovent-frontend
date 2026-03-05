@@ -119,6 +119,10 @@ export default function ProfilePage() {
   const [errors, setErrors] = useState({})
   const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false)
   const [savedProfileCompletion, setSavedProfileCompletion] = useState(0)
+  const [profileAuthProviders, setProfileAuthProviders] = useState({
+    password: true,
+    google: false,
+  })
   const [initialSnapshot, setInitialSnapshot] = useState(null)
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false)
   const isSaveAndLeaveRef = useRef(false)
@@ -174,6 +178,10 @@ export default function ProfilePage() {
           ...prev,
           ...nextFormValues,
         }))
+        setProfileAuthProviders({
+          password: true,
+          google: Boolean(profile?.authProviders?.google),
+        })
         setInitialSnapshot(buildSnapshot(nextFormValues))
         setSavedProfileCompletion(Number(profile.profileCompletion) || 0)
       } catch (error) {
@@ -504,6 +512,10 @@ export default function ProfilePage() {
         ...prev,
         ...nextFormValues,
       }))
+      setProfileAuthProviders({
+        password: true,
+        google: Boolean(profile?.authProviders?.google),
+      })
       setInitialSnapshot(buildSnapshot(nextFormValues))
       setSavedProfileCompletion(Number(profile.profileCompletion) || completion)
       setProfilePhotoPreview("")
@@ -951,6 +963,24 @@ export default function ProfilePage() {
                   <li>Keep your summary focused and outcome-oriented.</li>
                   <li>Add at least 2 preferred locations/job types for better match.</li>
                 </ul>
+              </div>
+
+              <div className={cardClasses}>
+                <h3 className="text-lg text-white font-semibold mb-2">Connected Accounts</h3>
+                <div className="flex flex-wrap gap-2">
+                  <span className="text-[11px] px-2 py-1 rounded-full border border-emerald-300/35 bg-emerald-500/10 text-emerald-100">
+                    Password enabled
+                  </span>
+                  {profileAuthProviders.google ? (
+                    <span className="text-[11px] px-2 py-1 rounded-full border border-violet-300/35 bg-violet-500/10 text-violet-100">
+                      Google connected
+                    </span>
+                  ) : (
+                    <span className="text-[11px] px-2 py-1 rounded-full border border-white/20 bg-white/5 text-gray-300">
+                      Google not connected
+                    </span>
+                  )}
+                </div>
               </div>
 
               <Button
