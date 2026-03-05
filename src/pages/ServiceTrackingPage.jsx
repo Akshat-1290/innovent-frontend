@@ -107,6 +107,8 @@ const ServiceTrackingPage = () => {
       return { ...item, progress }
     })
   }, [tracking.limits])
+  const profileCompletionValue = Number(profileReadiness.profileCompletion || 0)
+  const canStartServices = profileReadiness.isReady && profileCompletionValue >= 100
 
   useEffect(() => {
     let isDisposed = false
@@ -348,17 +350,26 @@ const ServiceTrackingPage = () => {
             <div className="mt-5 rounded-xl border border-white/10 bg-gray-900/40 p-4">
               <div className="flex items-center justify-between gap-4">
                 <p className="text-sm text-gray-200">Profile readiness</p>
-                <p className="text-sm text-violet-300">{Number(profileReadiness.profileCompletion || 0)}%</p>
+                <p className="text-sm text-violet-300">{profileCompletionValue}%</p>
               </div>
-              {!profileReadiness.isReady ? (
+              {!canStartServices ? (
                 <div className="mt-3 rounded-lg border border-amber-300/30 bg-amber-500/10 p-3">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-gray-300" />
-                    <p className="text-sm text-amber-100">Please complete profile before starting services.</p>
+                    <p className="text-sm text-amber-100">
+                      Complete your profile to 100% before starting services.
+                    </p>
                   </div>
-                  <p className="text-xs text-gray-300 mt-2">
-                    Missing: {profileReadiness.missingItems.join(", ")}
-                  </p>
+                  {Array.isArray(profileReadiness.missingItems) && profileReadiness.missingItems.length > 0 ? (
+                    <p className="text-xs text-gray-300 mt-2">
+                      Missing: {profileReadiness.missingItems.join(", ")}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-300 mt-2">
+                      Profile completion is currently {profileCompletionValue}%. Fill required profile fields to reach
+                      100%.
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-emerald-200 mt-3">Your profile is ready for service onboarding.</p>
@@ -378,7 +389,7 @@ const ServiceTrackingPage = () => {
             </div>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              {!profileReadiness.isReady ? (
+              {!canStartServices ? (
                 <Button
                   type="button"
                   onClick={() => navigate("/profile")}
