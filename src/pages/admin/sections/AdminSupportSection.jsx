@@ -382,9 +382,20 @@ export default function AdminSupportSection({
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-semibold text-white">
-                              {message.actorName || (isAdmin ? "Admin" : "User")}
-                            </p>
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`text-[11px] px-2 py-0.5 rounded-full border ${
+                                  isAdmin
+                                    ? "border-violet-300/35 bg-violet-500/20 text-violet-100"
+                                    : "border-sky-300/35 bg-sky-500/20 text-sky-100"
+                                }`}
+                              >
+                                {isAdmin ? "Admin Team" : "User"}
+                              </span>
+                              <p className="text-sm font-semibold text-white">
+                                {message.actorName || (isAdmin ? "Admin" : "User")}
+                              </p>
+                            </div>
                             <p className="text-xs text-gray-300">{formatDateTime(message.createdAt)}</p>
                           </div>
                           {message.text ? <p className="text-sm text-gray-100 mt-2 whitespace-pre-wrap">{message.text}</p> : null}

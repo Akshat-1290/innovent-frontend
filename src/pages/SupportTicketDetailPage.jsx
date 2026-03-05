@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { motion } from "framer-motion"
 import { useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, ExternalLink, Paperclip, Send } from "lucide-react"
@@ -35,7 +35,7 @@ const SupportTicketDetailPage = () => {
   const [messageText, setMessageText] = useState("")
   const [attachment, setAttachment] = useState(null)
 
-  const loadTicket = async () => {
+  const loadTicket = useCallback(async () => {
     try {
       setIsLoading(true)
       const { response, data } = await apiClient.get(`/api/support/tickets/${ticketId}`, { auth: true })
@@ -50,12 +50,12 @@ const SupportTicketDetailPage = () => {
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [ticketId, navigate])
 
   useEffect(() => {
     if (!ticketId) return
     loadTicket()
-  }, [ticketId])
+  }, [ticketId, loadTicket])
 
   const handleAddMessage = async (event) => {
     event.preventDefault()
@@ -193,7 +193,20 @@ const SupportTicketDetailPage = () => {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-white">{message.actorName || (isUser ? "You" : "Support Team")}</p>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-full border ${
+                          isUser
+                            ? "border-violet-300/35 bg-violet-500/20 text-violet-100"
+                            : "border-sky-300/35 bg-sky-500/20 text-sky-100"
+                        }`}
+                      >
+                        {isUser ? "You" : "Admin Team"}
+                      </span>
+                      <p className="text-sm font-semibold text-white">
+                        {message.actorName || (isUser ? "You" : "Support Team")}
+                      </p>
+                    </div>
                     <p className="text-xs text-gray-300">{formatDate(message.createdAt)}</p>
                   </div>
                   {message.text ? <p className="text-sm text-gray-100 mt-2 whitespace-pre-wrap">{message.text}</p> : null}

@@ -16,6 +16,7 @@ import {
   Edit,
   FolderOpen,
   MessageSquareText,
+  ChartNoAxesCombined,
 } from "lucide-react"
 import siteConfig from '@/config/site-config.json'
 import { useAuth } from "@/hooks/useAuth"
@@ -29,6 +30,7 @@ import AdminUsersSection from "@/pages/admin/sections/AdminUsersSection"
 import AdminServicesSection from "@/pages/admin/sections/AdminServicesSection"
 import AdminAssetsSection from "@/pages/admin/sections/AdminAssetsSection"
 import AdminSupportSection from "@/pages/admin/sections/AdminSupportSection"
+import AdminAnalyticsSection from "@/pages/admin/sections/AdminAnalyticsSection"
 
 const DEFAULT_PLAN_LIMIT_ITEMS = [
   { key: "jobsMatched", label: "Job Matches", limit: 0 },
@@ -111,6 +113,7 @@ const ADMIN_SECTION_TO_TAB = {
   jobs: "jobs",
   assets: "assets",
   support: "support",
+  analytics: "analytics",
   "site-config": "siteConfig",
 }
 
@@ -125,6 +128,7 @@ const ADMIN_TAB_TO_SECTION = {
   jobs: "jobs",
   assets: "assets",
   support: "support",
+  analytics: "analytics",
   siteConfig: "site-config",
 }
 
@@ -139,6 +143,7 @@ const ADMIN_TAB_META = {
   jobs: { label: "Job Listings", icon: Briefcase },
   assets: { label: "Assets", icon: FolderOpen },
   support: { label: "Support", icon: MessageSquareText },
+  analytics: { label: "Analytics", icon: ChartNoAxesCombined },
   siteConfig: { label: "Site Config", icon: Edit },
 }
 
@@ -1045,6 +1050,7 @@ export default function AdminPage() {
               navigateToSupportTicket={navigateToSupportTicket}
               navigateToUserProfile={navigateToUserProfile}
             />
+            <AdminAnalyticsSection />
             <AdminAssetsSection />
             <AdminSubscriptionSection
               fetchSubscriptionPlans={fetchSubscriptionPlans}
