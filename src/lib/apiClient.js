@@ -37,7 +37,7 @@ const buildUrl = (path) => {
   return `${BASE_URL}${path}`
 }
 
-async function request(path, { method = 'GET', body, headers = {}, auth = false, parseAs = 'json' } = {}) {
+async function request(path, { method = 'GET', body, headers = {}, auth = false, parseAs = 'json', credentials = 'include' } = {}) {
   const finalHeaders = { ...headers }
   const token = auth ? getStoredToken() : null
   const isFormDataBody = typeof FormData !== 'undefined' && body instanceof FormData
@@ -53,6 +53,7 @@ async function request(path, { method = 'GET', body, headers = {}, auth = false,
   const response = await fetch(buildUrl(path), {
     method,
     headers: finalHeaders,
+    credentials,
     body:
       body !== undefined
         ? isFormDataBody

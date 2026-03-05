@@ -65,6 +65,7 @@ export default function AuthPage() {
     if (oauthProvider !== "google") return undefined
 
     const oauthToken = String(searchParams.get("oauthToken") || "")
+    const oauthDone = String(searchParams.get("oauthDone") || "")
     const oauthError = String(searchParams.get("oauthError") || "")
     const oauthMessage = String(searchParams.get("oauthMessage") || "")
 
@@ -84,25 +85,18 @@ export default function AuthPage() {
         return
       }
 
-      if (!oauthToken) return
+      if (!oauthToken && oauthDone !== "1") return
 
       try {
         setIsGoogleAuthLoading(true)
-        if (!backendUrl) {
-          throw new Error("Backend URL is not configured")
-        }
-        const response = await fetch(`${backendUrl}/api/auth/me`, {
-          method: "GET",
-          headers: { "x-auth-token": oauthToken },
-        })
-        const data = await response.json().catch(() => null)
+        const { response, data } = await apiClient.get("/api/auth/me", { auth: true })
 
         if (!response.ok || !data?.success || !data?.user) {
           throw new Error(data?.message || "Unable to complete Google login")
         }
 
         if (isDisposed) return
-        setSession({ token: oauthToken, user: data.user, remember: true })
+        setSession({ token: oauthToken || null, user: data.user, remember: true })
         toast.success(oauthMessage || "Logged in with Google")
         navigate("/", { replace: true })
       } catch (error) {

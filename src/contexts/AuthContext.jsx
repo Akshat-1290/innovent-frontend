@@ -88,7 +88,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const validateSession = async () => {
-      if (!auth.token) {
+      if (!auth.token && !auth.user) {
         setIsAuthChecking(false)
         return
       }
@@ -103,7 +103,7 @@ export function AuthProvider({ children }) {
           clearAuthState()
         } else {
           if (data?.success && data?.user) {
-            setSession({ token: auth.token, user: data.user, remember: auth.remember })
+            setSession({ token: auth.token || null, user: data.user, remember: auth.remember })
           } else {
             clearAuthState()
           }
@@ -134,7 +134,7 @@ export function AuthProvider({ children }) {
     () => ({
       token: auth.token,
       user: auth.user,
-      isAuthenticated: Boolean(auth.token),
+      isAuthenticated: Boolean(auth.token || auth.user),
       isAuthChecking,
       suspension,
       setSuspendedState,
