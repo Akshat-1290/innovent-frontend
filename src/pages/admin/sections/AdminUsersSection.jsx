@@ -710,6 +710,11 @@ export default function AdminUsersSection({
                           Google
                         </span>
                       ) : null}
+                      {user?.authProviders?.linkedin ? (
+                        <span className="text-[11px] px-2 py-1 rounded-full border border-sky-300/35 bg-sky-500/10 text-sky-100">
+                          LinkedIn
+                        </span>
+                      ) : null}
                     </div>
                     <p className="text-sm text-gray-300 flex items-center gap-2">
                       <Mail className="w-4 h-4 text-violet-300" />
@@ -855,6 +860,15 @@ export default function AdminUsersSection({
                           ) : (
                             <span className="text-[11px] px-2 py-1 rounded-full border border-white/20 bg-white/5 text-gray-300">
                               Google not connected
+                            </span>
+                          )}
+                          {userProfileData?.user?.authProviders?.linkedin ? (
+                            <span className="text-[11px] px-2 py-1 rounded-full border border-sky-300/35 bg-sky-500/10 text-sky-100">
+                              LinkedIn
+                            </span>
+                          ) : (
+                            <span className="text-[11px] px-2 py-1 rounded-full border border-white/20 bg-white/5 text-gray-300">
+                              LinkedIn not connected
                             </span>
                           )}
                         </div>

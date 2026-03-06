@@ -122,6 +122,7 @@ export default function ProfilePage() {
   const [profileAuthProviders, setProfileAuthProviders] = useState({
     password: true,
     google: false,
+    linkedin: false,
   })
   const [initialSnapshot, setInitialSnapshot] = useState(null)
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false)
@@ -181,6 +182,7 @@ export default function ProfilePage() {
         setProfileAuthProviders({
           password: true,
           google: Boolean(profile?.authProviders?.google),
+          linkedin: Boolean(profile?.authProviders?.linkedin),
         })
         setInitialSnapshot(buildSnapshot(nextFormValues))
         setSavedProfileCompletion(Number(profile.profileCompletion) || 0)
@@ -515,6 +517,7 @@ export default function ProfilePage() {
       setProfileAuthProviders({
         password: true,
         google: Boolean(profile?.authProviders?.google),
+        linkedin: Boolean(profile?.authProviders?.linkedin),
       })
       setInitialSnapshot(buildSnapshot(nextFormValues))
       setSavedProfileCompletion(Number(profile.profileCompletion) || completion)
@@ -978,6 +981,15 @@ export default function ProfilePage() {
                   ) : (
                     <span className="text-[11px] px-2 py-1 rounded-full border border-white/20 bg-white/5 text-gray-300">
                       Google not connected
+                    </span>
+                  )}
+                  {profileAuthProviders.linkedin ? (
+                    <span className="text-[11px] px-2 py-1 rounded-full border border-sky-300/35 bg-sky-500/10 text-sky-100">
+                      LinkedIn connected
+                    </span>
+                  ) : (
+                    <span className="text-[11px] px-2 py-1 rounded-full border border-white/20 bg-white/5 text-gray-300">
+                      LinkedIn not connected
                     </span>
                   )}
                 </div>

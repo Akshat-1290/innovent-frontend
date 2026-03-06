@@ -14,7 +14,7 @@ export default function AuthPage() {
   const { isAuthenticated, isAuthChecking, setSession, suspension, setSuspendedState, clearSuspension } = useAuth()
   const backendUrl = String(import.meta.env.VITE_BACKEND_URL || "").replace(/\/+$/, "")
   const [isLoggingIn, setIsLoggingIn] = useState(false)
-  const [isGoogleAuthLoading, setIsGoogleAuthLoading] = useState(false)
+  const [activeOauthProvider, setActiveOauthProvider] = useState("")
   const [loginForm, setLoginForm] = useState({
     email: "",
     password: "",
@@ -62,7 +62,7 @@ export default function AuthPage() {
   useEffect(() => {
     let isDisposed = false
     const oauthProvider = String(searchParams.get("oauth") || "").toLowerCase()
-    if (oauthProvider !== "google") return undefined
+    if (oauthProvider !== "google" && oauthProvider !== "linkedin") return undefined
 
     const oauthToken = String(searchParams.get("oauthToken") || "")
     const oauthDone = String(searchParams.get("oauthDone") || "")
@@ -88,7 +88,7 @@ export default function AuthPage() {
       if (!oauthToken && oauthDone !== "1") return
 
       try {
-        setIsGoogleAuthLoading(true)
+        setActiveOauthProvider(oauthProvider)
         const { response, data } = await apiClient.get("/api/auth/me", { auth: true })
 
         if (!response.ok || !data?.success || !data?.user) {
@@ -97,7 +97,10 @@ export default function AuthPage() {
 
         if (isDisposed) return
         setSession({ token: oauthToken || null, user: data.user, remember: true })
-        toast.success(oauthMessage || "Logged in with Google")
+        toast.success(
+          oauthMessage ||
+            (oauthProvider === "linkedin" ? "Logged in with LinkedIn" : "Logged in with Google")
+        )
         navigate("/", { replace: true })
       } catch (error) {
         if (isDisposed) return
@@ -105,7 +108,7 @@ export default function AuthPage() {
         toast.error(error.message || "Unable to complete Google login")
         navigate("/auth/login", { replace: true })
       } finally {
-        if (!isDisposed) setIsGoogleAuthLoading(false)
+        if (!isDisposed) setActiveOauthProvider("")
       }
     }
 
@@ -137,6 +140,14 @@ export default function AuthPage() {
       return
     }
     window.location.href = `${backendUrl}/api/auth/google`
+  }
+
+  const handleLinkedInAuthStart = () => {
+    if (!backendUrl) {
+      toast.error("Backend URL is not configured for LinkedIn login")
+      return
+    }
+    window.location.href = `${backendUrl}/api/auth/linkedin`
   }
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -181,15 +192,15 @@ export default function AuthPage() {
           setLoginErrors({ form: data?.message || "Your account is suspended" })
           throw new Error(data?.message || "Your account is suspended")
         }
-        if (data?.code === "GOOGLE_ACCOUNT_PASSWORD_LOGIN") {
+        if (data?.code === "OAUTH_ACCOUNT_PASSWORD_LOGIN") {
           setLoginErrors({
             form:
               data?.message ||
-              "This account is linked with Google. Continue with Google or reset password.",
+              "This account is linked with Google/LinkedIn. Continue with that provider or reset password.",
           })
           throw new Error(
             data?.message ||
-              "This account is linked with Google. Continue with Google or reset password."
+              "This account is linked with Google/LinkedIn. Continue with that provider or reset password."
           )
         }
         const message = data.message || "Login failed"
@@ -970,7 +981,7 @@ export default function AuthPage() {
               <Button
                 type="button"
                 onClick={handleGoogleAuthStart}
-                disabled={isGoogleAuthLoading}
+                disabled={Boolean(activeOauthProvider)}
                 className="w-full h-11 bg-white hover:bg-gray-100 text-gray-900 border border-gray-300 rounded-lg shadow-sm transition-all"
               >
                 <span className="inline-flex items-center justify-center gap-2.5">
@@ -993,7 +1004,27 @@ export default function AuthPage() {
                     />
                   </svg>
                   <span className="font-medium">
-                    {isGoogleAuthLoading ? "Completing Google sign in..." : "Continue with Google"}
+                    {activeOauthProvider === "google" ? "Completing Google sign in..." : "Continue with Google"}
+                  </span>
+                </span>
+              </Button>
+              <Button
+                type="button"
+                onClick={handleLinkedInAuthStart}
+                disabled={Boolean(activeOauthProvider)}
+                className="w-full h-11 mt-3 bg-[#0A66C2] hover:bg-[#0958a8] text-white border border-[#0A66C2] rounded-lg shadow-sm transition-all"
+              >
+                <span className="inline-flex items-center justify-center gap-2.5">
+                  <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.05-1.86-3.05-1.86 0-2.14 1.45-2.14 2.95v5.67H9.33V9h3.42v1.56h.05c.48-.9 1.64-1.86 3.37-1.86 3.6 0 4.27 2.37 4.27 5.46v6.29zM5.34 7.43a2.07 2.07 0 1 1 0-4.14 2.07 2.07 0 0 1 0 4.14zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77A1.77 1.77 0 0 0 0 1.77v20.46C0 23.21.79 24 1.77 24h20.45A1.77 1.77 0 0 0 24 22.23V1.77A1.77 1.77 0 0 0 22.22 0z"
+                    />
+                  </svg>
+                  <span className="font-medium">
+                    {activeOauthProvider === "linkedin"
+                      ? "Completing LinkedIn sign in..."
+                      : "Continue with LinkedIn"}
                   </span>
                 </span>
               </Button>
