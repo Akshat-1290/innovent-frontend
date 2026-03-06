@@ -8,16 +8,16 @@
     "description": "Empowering businesses with innovative technology solutions. We transform ideas into powerful digital realities.",
     "contact": {
       "email": {
-        "primary": "contact@innovent.com",
-        "support": "support@innoventsystems.com"
+        "primary": "hr@innoventsystems.com",
+        "support": "hr@innoventsystems.com"
       },
       "phone": {
         "primary": "+1 (801) 893-1240",
         "support": "+1 (479) 308-8374"
       },
       "address": {
-        "street": "2004 Guntersville Bnd",
-        "city": "Leander",
+        "street": "Leander",
+        "city": "Austin",
         "state": "TX",
         "zip": "78641",
         "country": "United States"
@@ -32,18 +32,42 @@
   },
   "navigation": {
     "company": [
-      { "name": "About Us", "href": "/about" },
-      { "name": "Our Team", "href": "/team" },
-      { "name": "Careers", "href": "/careers" },
-      { "name": "Contact", "href": "/contact" }
+      {
+        "name": "About Us",
+        "href": "/about"
+      },
+      {
+        "name": "Our Team",
+        "href": "/team"
+      },
+      {
+        "name": "Careers",
+        "href": "/careers"
+      },
+      {
+        "name": "Contact",
+        "href": "/contact"
+      }
     ],
     "services": [
-      { "name": "Web Development" },
-      { "name": "Mobile Development" },
-      { "name": "Cloud Solutions" },
-      { "name": "UI/UX Design" },
-      { "name": "Consulting" },
-      { "name": "Digital Marketing" }
+      {
+        "name": "Web Development"
+      },
+      {
+        "name": "Mobile Development"
+      },
+      {
+        "name": "Cloud Solutions"
+      },
+      {
+        "name": "UI/UX Design"
+      },
+      {
+        "name": "Consulting"
+      },
+      {
+        "name": "Digital Marketing"
+      }
     ]
   },
   "products": [
@@ -61,9 +85,19 @@
         "Advanced visualization tools"
       ],
       "image": "https://placehold.co/600x400",
-      "technologies": ["Python", "TensorFlow", "React", "AWS"],
+      "technologies": [
+        "Python",
+        "TensorFlow",
+        "React",
+        "AWS"
+      ],
       "category": "Analytics",
-      "tags": ["AI", "Machine Learning", "Big Data", "Analytics"],
+      "tags": [
+        "AI",
+        "Machine Learning",
+        "Big Data",
+        "Analytics"
+      ],
       "learnMoreLink": "https://innovent.com/ai-analytics-suite"
     },
     {
@@ -80,9 +114,19 @@
         "Automated security patching"
       ],
       "image": "https://placehold.co/600x400",
-      "technologies": ["Kubernetes", "Docker", "Go", "AWS"],
+      "technologies": [
+        "Kubernetes",
+        "Docker",
+        "Go",
+        "AWS"
+      ],
       "category": "Security",
-      "tags": ["Cloud", "Security", "DevOps", "Enterprise"],
+      "tags": [
+        "Cloud",
+        "Security",
+        "DevOps",
+        "Enterprise"
+      ],
       "learnMoreLink": "https://innovent.com/cloud-security-platform"
     }
   ],
@@ -154,56 +198,134 @@
         "name": "Frontend",
         "icon": "🎨",
         "technologies": [
-          { "name": "React", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/react/react-original.svg" },
-          { "name": "Vue.js", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/vuejs/vuejs-original.svg" },
-          { "name": "Angular", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/angularjs/angularjs-original.svg" },
-          { "name": "TypeScript", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/typescript/typescript-original.svg" },
-          { "name": "Tailwind CSS", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/tailwindcss/tailwindcss-original-wordmark.svg" },
-          { "name": "Next.js", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/nextjs/nextjs-original.svg" }
+          {
+            "name": "React",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/react/react-original.svg"
+          },
+          {
+            "name": "Vue.js",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/vuejs/vuejs-original.svg"
+          },
+          {
+            "name": "Angular",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/angularjs/angularjs-original.svg"
+          },
+          {
+            "name": "TypeScript",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/typescript/typescript-original.svg"
+          },
+          {
+            "name": "Tailwind CSS",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/tailwindcss/tailwindcss-original-wordmark.svg"
+          },
+          {
+            "name": "Next.js",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/nextjs/nextjs-original.svg"
+          }
         ]
       },
       {
         "name": "Backend",
         "icon": "⚡",
         "technologies": [
-          { "name": "Node.js", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/nodejs/nodejs-original.svg" },
-          { "name": "Python", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/python/python-original.svg" },
-          { "name": "Java", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/java/java-original.svg" },
-          { "name": "PHP", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/php/php-original.svg" },
-          { "name": "MongoDB", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/mongodb/mongodb-original.svg" },
-          { "name": "PostgreSQL", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/postgresql/postgresql-original.svg" }
+          {
+            "name": "Node.js",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/nodejs/nodejs-original.svg"
+          },
+          {
+            "name": "Python",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/python/python-original.svg"
+          },
+          {
+            "name": "Java",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/java/java-original.svg"
+          },
+          {
+            "name": "PHP",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/php/php-original.svg"
+          },
+          {
+            "name": "MongoDB",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/mongodb/mongodb-original.svg"
+          },
+          {
+            "name": "PostgreSQL",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/postgresql/postgresql-original.svg"
+          }
         ]
       },
       {
         "name": "Mobile",
         "icon": "📱",
         "technologies": [
-          { "name": "React Native", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/react/react-original.svg" },
-          { "name": "Flutter", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg" },
-          { "name": "Swift", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/swift/swift-original.svg" },
-          { "name": "Kotlin", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/kotlin/kotlin-original.svg" },
-          { "name": "Firebase", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/firebase/firebase-plain.svg" }
+          {
+            "name": "React Native",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/react/react-original.svg"
+          },
+          {
+            "name": "Flutter",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/flutter/flutter-original.svg"
+          },
+          {
+            "name": "Swift",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/swift/swift-original.svg"
+          },
+          {
+            "name": "Kotlin",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/kotlin/kotlin-original.svg"
+          },
+          {
+            "name": "Firebase",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/firebase/firebase-plain.svg"
+          }
         ]
       },
       {
         "name": "Cloud & DevOps",
         "icon": "☁️",
         "technologies": [
-          { "name": "AWS", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/amazonwebservices/amazonwebservices-original-wordmark.svg" },
-          { "name": "Docker", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/docker/docker-original.svg" },
-          { "name": "Kubernetes", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/kubernetes/kubernetes-plain.svg" },
-          { "name": "Azure", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/azure/azure-original.svg" },
-          { "name": "Google Cloud", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/googlecloud/googlecloud-original.svg" }
+          {
+            "name": "AWS",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/amazonwebservices/amazonwebservices-original-wordmark.svg"
+          },
+          {
+            "name": "Docker",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/docker/docker-original.svg"
+          },
+          {
+            "name": "Kubernetes",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/kubernetes/kubernetes-plain.svg"
+          },
+          {
+            "name": "Azure",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/azure/azure-original.svg"
+          },
+          {
+            "name": "Google Cloud",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/googlecloud/googlecloud-original.svg"
+          }
         ]
       },
       {
         "name": "AI & ML",
         "icon": "🤖",
         "technologies": [
-          { "name": "TensorFlow", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/tensorflow/tensorflow-original.svg" },
-          { "name": "PyTorch", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/pytorch/pytorch-original.svg" },
-          { "name": "Pandas", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/pandas/pandas-original.svg" },
-          { "name": "NumPy", "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/numpy/numpy-original.svg" }
+          {
+            "name": "TensorFlow",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/tensorflow/tensorflow-original.svg"
+          },
+          {
+            "name": "PyTorch",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/pytorch/pytorch-original.svg"
+          },
+          {
+            "name": "Pandas",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/pandas/pandas-original.svg"
+          },
+          {
+            "name": "NumPy",
+            "logo": "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/numpy/numpy-original.svg"
+          }
         ]
       }
     ]

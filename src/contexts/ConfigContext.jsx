@@ -3,17 +3,12 @@ import { useSiteConfig } from '@/hooks/useSiteConfig';
 import { ConfigContext } from './ConfigContextValue';
 
 export function ConfigProvider({ children }) {
-  const { config, isLoading, error } = useSiteConfig();
-
-
-  if (error) {
-    return <div>Error loading configuration</div>;
-  }
+  const { config } = useSiteConfig();
 
   // Process the config to convert icon strings to actual icon components
   const processedConfig = {
     ...config,
-    services: config.services.map(service => ({
+    services: (config.services || []).map(service => ({
       ...service,
       icon: Icons[service.icon]
     }))

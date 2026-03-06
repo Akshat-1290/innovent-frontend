@@ -6,6 +6,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { toast } from "react-hot-toast"
 import { useAuth } from "@/hooks/useAuth"
 import { apiClient } from "@/lib/apiClient"
+import { Eye, EyeOff } from "lucide-react"
 
 export default function AuthPage() {
   const navigate = useNavigate()
@@ -21,7 +22,10 @@ export default function AuthPage() {
     rememberMe: true,
   })
   const [loginErrors, setLoginErrors] = useState({})
+  const [showLoginPassword, setShowLoginPassword] = useState(false)
   const [isSigningUp, setIsSigningUp] = useState(false)
+  const [showSignupPassword, setShowSignupPassword] = useState(false)
+  const [showSignupConfirmPassword, setShowSignupConfirmPassword] = useState(false)
   const [isVerifyingSignupCode, setIsVerifyingSignupCode] = useState(false)
   const [isResendingSignupCode, setIsResendingSignupCode] = useState(false)
   const [signupStep, setSignupStep] = useState("register")
@@ -603,14 +607,24 @@ export default function AuthPage() {
                         <label htmlFor="login-password" className={labelClasses}>
                           Password
                         </label>
-                        <input
-                          id="login-password"
-                          type="password"
-                          placeholder="Enter your password"
-                          value={loginForm.password}
-                          onChange={(e) => updateLoginField("password", e.target.value)}
-                          className={loginErrors.password ? inputErrorClasses : inputClasses}
-                        />
+                        <div className="relative">
+                          <input
+                            id="login-password"
+                            type={showLoginPassword ? "text" : "password"}
+                            placeholder="Enter your password"
+                            value={loginForm.password}
+                            onChange={(e) => updateLoginField("password", e.target.value)}
+                            className={`${loginErrors.password ? inputErrorClasses : inputClasses} pr-12`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowLoginPassword((prev) => !prev)}
+                            className="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-gray-200"
+                            aria-label={showLoginPassword ? "Hide password" : "Show password"}
+                          >
+                            {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
                         {loginErrors.password && <p className="mt-1 text-xs text-red-400">{loginErrors.password}</p>}
                       </div>
 
@@ -852,14 +866,24 @@ export default function AuthPage() {
                       <label htmlFor="signup-password" className={labelClasses}>
                         Password
                       </label>
-                      <input
-                        id="signup-password"
-                        type="password"
-                        placeholder="Create a password"
-                        value={signupForm.password}
-                        onChange={(e) => updateSignupField("password", e.target.value)}
-                        className={signupErrors.password ? inputErrorClasses : inputClasses}
-                      />
+                      <div className="relative">
+                        <input
+                          id="signup-password"
+                          type={showSignupPassword ? "text" : "password"}
+                          placeholder="Create a password"
+                          value={signupForm.password}
+                          onChange={(e) => updateSignupField("password", e.target.value)}
+                          className={`${signupErrors.password ? inputErrorClasses : inputClasses} pr-12`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSignupPassword((prev) => !prev)}
+                          className="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-gray-200"
+                          aria-label={showSignupPassword ? "Hide password" : "Show password"}
+                        >
+                          {showSignupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                       {signupErrors.password && <p className="mt-1 text-xs text-red-400">{signupErrors.password}</p>}
                       {!signupErrors.password && (
                         <p className="mt-1 text-xs text-gray-500">Use at least 8 characters with letters and numbers.</p>
@@ -871,14 +895,24 @@ export default function AuthPage() {
                       <label htmlFor="signup-confirm" className={labelClasses}>
                         Confirm Password
                       </label>
-                      <input
-                        id="signup-confirm"
-                        type="password"
-                        placeholder="Confirm your password"
-                        value={signupForm.confirmPassword}
-                        onChange={(e) => updateSignupField("confirmPassword", e.target.value)}
-                        className={signupErrors.confirmPassword ? inputErrorClasses : inputClasses}
-                      />
+                      <div className="relative">
+                        <input
+                          id="signup-confirm"
+                          type={showSignupConfirmPassword ? "text" : "password"}
+                          placeholder="Confirm your password"
+                          value={signupForm.confirmPassword}
+                          onChange={(e) => updateSignupField("confirmPassword", e.target.value)}
+                          className={`${signupErrors.confirmPassword ? inputErrorClasses : inputClasses} pr-12`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSignupConfirmPassword((prev) => !prev)}
+                          className="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-gray-200"
+                          aria-label={showSignupConfirmPassword ? "Hide password" : "Show password"}
+                        >
+                          {showSignupConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                       {signupErrors.confirmPassword && <p className="mt-1 text-xs text-red-400">{signupErrors.confirmPassword}</p>}
                     </div>
 
