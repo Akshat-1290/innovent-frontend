@@ -62,6 +62,22 @@ const formatDateTimeWithTime = (value) => {
   }).format(parsedDate)
 }
 
+const resolveErrorMessage = (error, fallbackMessage) => {
+  const rawMessage = String(error?.message || "").trim()
+  if (!rawMessage) return fallbackMessage
+
+  const normalized = rawMessage.toLowerCase()
+  if (
+    normalized.includes("failed to fetch") ||
+    normalized.includes("networkerror") ||
+    normalized.includes("network request failed")
+  ) {
+    return "Network issue detected. Please check your internet and try again."
+  }
+
+  return rawMessage
+}
+
 const SubscriptionPage = () => {
   const [plans, setPlans] = useState([])
   const [isLoadingPlans, setIsLoadingPlans] = useState(true)
@@ -109,6 +125,8 @@ const SubscriptionPage = () => {
     derivedStatusCategory === "inactive" && hasStripeCustomer && !hasPriorSubscriptionRecord
   const shouldShowRenewHint =
     derivedStatusCategory === "inactive" && hasPriorSubscriptionRecord
+  const isRedirectingToStripe = Boolean(isStartingCheckout) || isOpeningManage
+  const isSubscriptionStatusSyncing = isSubscriptionSyncing || shouldPollSubscription
 
   useEffect(() => {
     let isDisposed = false
@@ -177,7 +195,7 @@ const SubscriptionPage = () => {
     const checkoutStatus = params.get("checkout")
     const sessionId = params.get("session_id")
     const portalStatus = params.get("portal")
-    if (checkoutStatus === "success") {
+      if (checkoutStatus === "success") {
       setShouldPollSubscription(true)
       const notifyKey = sessionId || "__success_without_session__"
       if (!notifiedCheckoutSessionsRef.current.has(notifyKey)) {
@@ -197,7 +215,9 @@ const SubscriptionPage = () => {
             setStatusCategory("")
             toast.success("Subscription synced successfully.", { id: `checkout-synced-${sessionId}` })
           })
-          .catch(() => {})
+          .catch(() => {
+            toast("Payment received. Sync can take a few seconds.", { id: "checkout-sync-pending" })
+          })
       }
       navigate("/subscription", { replace: true })
     } else if (checkoutStatus === "cancel") {
@@ -219,7 +239,9 @@ const SubscriptionPage = () => {
           setCurrentSubscription(data.subscription || null)
           setStatusCategory("")
         })
-        .catch(() => {})
+        .catch(() => {
+          toast("We could not refresh instantly. Pulling latest status shortly.", { id: "portal-refresh-pending" })
+        })
       navigate("/subscription", { replace: true })
     }
   }, [location.search, navigate])
@@ -360,13 +382,22 @@ const SubscriptionPage = () => {
   ]
 
   const handleChoosePlan = async (plan, { useTrial = false } = {}) => {
+    let loadingToastId = ""
     try {
       if (!isAuthenticated) {
+        toast("Please log in to continue with subscription checkout.")
         navigate("/auth/login", { state: { from: "/subscription" } })
         return
       }
 
       setIsStartingCheckout(plan.slug)
+      loadingToastId = `stripe-checkout-${String(plan.slug || "plan")}`
+      toast.loading(
+        useTrial
+          ? "Preparing your free trial checkout..."
+          : "Preparing your secure Stripe checkout...",
+        { id: loadingToastId }
+      )
       const { response, data } = await apiClient.post(
         "/api/subscription/checkout-session",
         { planSlug: plan.slug, useTrial },
@@ -389,32 +420,39 @@ const SubscriptionPage = () => {
         throw new Error(data?.message || "Unable to start checkout")
       }
 
+      toast.loading("Redirecting to Stripe...", { id: loadingToastId })
       window.location.href = data.checkoutUrl
     } catch (error) {
       console.error("Start checkout error:", error)
-      toast.error(error.message || "Unable to start checkout right now")
+      toast.error(resolveErrorMessage(error, "Unable to start checkout right now"))
     } finally {
+      if (loadingToastId) toast.dismiss(loadingToastId)
       setIsStartingCheckout("")
     }
   }
 
   const handleManageSubscription = async () => {
+    let loadingToastId = "stripe-manage-session"
     try {
       if (!isAuthenticated) {
+        toast("Please log in to manage your subscription.")
         navigate("/auth/login", { state: { from: "/subscription" } })
         return
       }
 
       setIsOpeningManage(true)
+      toast.loading("Opening secure Stripe subscription portal...", { id: loadingToastId })
       const { response, data } = await apiClient.post("/api/subscription/manage-session", {}, { auth: true })
       if (!response.ok || !data?.success || !data?.url) {
         throw new Error(data?.message || "Unable to open subscription management")
       }
+      toast.loading("Redirecting to Stripe portal...", { id: loadingToastId })
       window.location.href = data.url
     } catch (error) {
       console.error("Open manage subscription error:", error)
-      toast.error(error.message || "Unable to open subscription management")
+      toast.error(resolveErrorMessage(error, "Unable to open subscription management"))
     } finally {
+      toast.dismiss(loadingToastId)
       setIsOpeningManage(false)
     }
   }
@@ -476,6 +514,9 @@ const SubscriptionPage = () => {
           {isSubscriptionSyncing && (
             <p className="mt-3 text-xs text-violet-300/90">Syncing your latest subscription status...</p>
           )}
+          {isRedirectingToStripe && (
+            <p className="mt-2 text-xs text-indigo-200/90">Redirecting you to Stripe securely. Please wait...</p>
+          )}
         </motion.div>
 
         {plans.length === 0 ? (
@@ -484,111 +525,137 @@ const SubscriptionPage = () => {
           </div>
         ) : (
           <>
-            {shouldShowResumeCheckoutHint ? (
-              <section className="mt-8 rounded-2xl border border-indigo-300/30 bg-indigo-500/10 p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+            {isSubscriptionStatusSyncing ? (
+              <section className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-5 sm:p-6 animate-pulse">
+                <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-indigo-100">Continue your subscription setup</p>
-                    <p className="text-xs text-indigo-100/80 mt-1">
-                      We found a billing profile on your account. Pick a plan below to complete your subscription.
-                    </p>
+                    <div className="h-3 w-36 rounded bg-white/10" />
+                    <div className="h-7 w-44 rounded bg-white/10 mt-3" />
+                    <div className="h-3 w-52 rounded bg-white/10 mt-3" />
+                  </div>
+                  <div className="h-7 w-28 rounded-full bg-white/10" />
+                </div>
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                    <div className="h-3 w-28 rounded bg-white/10" />
+                    <div className="h-4 w-24 rounded bg-white/10 mt-2" />
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                    <div className="h-3 w-28 rounded bg-white/10" />
+                    <div className="h-4 w-24 rounded bg-white/10 mt-2" />
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                    <div className="h-3 w-20 rounded bg-white/10" />
+                    <div className="h-4 w-20 rounded bg-white/10 mt-2" />
                   </div>
                 </div>
               </section>
-            ) : null}
-
-            {shouldShowRenewHint ? (
-              <section className="mt-8 rounded-2xl border border-sky-300/30 bg-sky-500/10 p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-sky-100">Renew your previous plan</p>
-                    <p className="text-xs text-sky-100/80 mt-1">
-                      Your last plan was <span className="font-medium">{currentSubscription?.planName || "a previous plan"}</span>.
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    onClick={handleRenewPreviousPlan}
-                    disabled={isStartingCheckout !== ""}
-                    className="bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-600 hover:to-cyan-600 text-white"
-                  >
-                    {isStartingCheckout ? "Redirecting..." : "Renew Previous Plan"}
-                  </Button>
-                </div>
-              </section>
-            ) : null}
-
-            {!hasBlockingSubscriptionStatus && hasUsedTrial ? (
-              <section className="mt-8 rounded-2xl border border-amber-300/30 bg-amber-500/10 p-5 sm:p-6">
-                <p className="text-sm font-semibold text-amber-100">Free trial already used</p>
-                <p className="text-xs text-amber-100/80 mt-1">
-                  You can still subscribe to any paid plan below.
-                </p>
-              </section>
-            ) : null}
-
-            {(isActiveSubscriptionStatus || isManageOnlySubscriptionStatus) && currentSubscription?.planName ? (
-              <section className="mt-8 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-emerald-200/90">Current Subscription</p>
-                    <h3 className="text-xl font-semibold text-white mt-1">{currentSubscription.planName}</h3>
-                    <p className="text-[11px] text-emerald-200/80 mt-1">
-                      Last synced: {formatDateTimeWithTime(currentSubscription.updatedAt)}
-                    </p>
-                  </div>
-                  <span className={`px-3 py-1 rounded-full text-xs font-medium border ${
-                    isCancelScheduled
-                      ? "border-amber-300/40 bg-amber-400/15 text-amber-100"
-                      : "border-emerald-300/40 bg-emerald-400/15 text-emerald-100"
-                  }`}>
-                    {statusLabel}
-                  </span>
-                </div>
-                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                    <p className="text-[11px] text-gray-400">Billing period starts</p>
-                    <p className="text-sm text-white mt-1">{formatDateTime(currentSubscription.currentPeriodStart)}</p>
-                  </div>
-                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                    <p className="text-[11px] text-gray-400">Billing period ends</p>
-                    <p className="text-sm text-white mt-1">{formatDateTime(currentSubscription.currentPeriodEnd)}</p>
-                  </div>
-                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                    <p className="text-[11px] text-gray-400">Auto renew</p>
-                    <p className="text-sm text-white mt-1">
-                      {currentSubscription.cancelAtPeriodEnd ? "Off (scheduled to cancel)" : "On"}
-                    </p>
-                  </div>
-                  </div>
-                {normalizedSubscriptionStatus === "trialing" ? (
-                  <div className="mt-4 rounded-xl border border-indigo-300/30 bg-indigo-500/10 p-3 text-sm text-indigo-100">
-                    Trial active until {formatDateTime(currentSubscription.trialEnd || currentSubscription.currentPeriodEnd)}.
-                    If not canceled, billing starts automatically after trial.
-                  </div>
+            ) : (
+              <>
+                {shouldShowResumeCheckoutHint ? (
+                  <section className="mt-8 rounded-2xl border border-indigo-300/30 bg-indigo-500/10 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-indigo-100">Continue your subscription setup</p>
+                        <p className="text-xs text-indigo-100/80 mt-1">
+                          We found a billing profile on your account. Pick a plan below to complete your subscription.
+                        </p>
+                      </div>
+                    </div>
+                  </section>
                 ) : null}
-                {isManageOnlySubscriptionStatus ? (
-                  <div className="mt-4 rounded-xl border border-amber-300/30 bg-amber-500/10 p-3 text-sm text-amber-100">
-                    This subscription requires action before access is restored. Open Stripe portal to update payment details.
-                  </div>
+
+                {shouldShowRenewHint ? (
+                  <section className="mt-8 rounded-2xl border border-sky-300/30 bg-sky-500/10 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-sky-100">Renew your previous plan</p>
+                        <p className="text-xs text-sky-100/80 mt-1">
+                          Your last plan was <span className="font-medium">{currentSubscription?.planName || "a previous plan"}</span>.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        onClick={handleRenewPreviousPlan}
+                        disabled={isRedirectingToStripe}
+                        className="bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-600 hover:to-cyan-600 text-white"
+                      >
+                        {isStartingCheckout ? "Redirecting to checkout..." : "Renew Previous Plan"}
+                      </Button>
+                    </div>
+                  </section>
                 ) : null}
-                {hasBlockingSubscriptionStatus ? (
-                  <div className="mt-4">
-                    <Button
-                      type="button"
-                      onClick={handleManageSubscription}
-                      disabled={isOpeningManage}
-                      className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white"
-                    >
-                      {isOpeningManage ? "Opening..." : "Manage Subscription"}
-                    </Button>
-                    {/* <p className="text-xs text-emerald-100/80 mt-2">
-                      You can upgrade or downgrade your plan from Stripe subscription management.
-                    </p> */}
-                  </div>
+
+                {!hasBlockingSubscriptionStatus && hasUsedTrial ? (
+                  <section className="mt-8 rounded-2xl border border-amber-300/30 bg-amber-500/10 p-5 sm:p-6">
+                    <p className="text-sm font-semibold text-amber-100">Free trial already used</p>
+                    <p className="text-xs text-amber-100/80 mt-1">
+                      You can still subscribe to any paid plan below.
+                    </p>
+                  </section>
                 ) : null}
-              </section>
-            ) : null}
+
+                {(isActiveSubscriptionStatus || isManageOnlySubscriptionStatus) && currentSubscription?.planName ? (
+                  <section className="mt-8 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-emerald-200/90">Current Subscription</p>
+                        <h3 className="text-xl font-semibold text-white mt-1">{currentSubscription.planName}</h3>
+                        <p className="text-[11px] text-emerald-200/80 mt-1">
+                          Last synced: {formatDateTimeWithTime(currentSubscription.updatedAt)}
+                        </p>
+                      </div>
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium border ${
+                        isCancelScheduled
+                          ? "border-amber-300/40 bg-amber-400/15 text-amber-100"
+                          : "border-emerald-300/40 bg-emerald-400/15 text-emerald-100"
+                      }`}>
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                        <p className="text-[11px] text-gray-400">Billing period starts</p>
+                        <p className="text-sm text-white mt-1">{formatDateTime(currentSubscription.currentPeriodStart)}</p>
+                      </div>
+                      <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                        <p className="text-[11px] text-gray-400">Billing period ends</p>
+                        <p className="text-sm text-white mt-1">{formatDateTime(currentSubscription.currentPeriodEnd)}</p>
+                      </div>
+                      <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                        <p className="text-[11px] text-gray-400">Auto renew</p>
+                        <p className="text-sm text-white mt-1">
+                          {currentSubscription.cancelAtPeriodEnd ? "Off (scheduled to cancel)" : "On"}
+                        </p>
+                      </div>
+                    </div>
+                    {normalizedSubscriptionStatus === "trialing" ? (
+                      <div className="mt-4 rounded-xl border border-indigo-300/30 bg-indigo-500/10 p-3 text-sm text-indigo-100">
+                        Trial active until {formatDateTime(currentSubscription.trialEnd || currentSubscription.currentPeriodEnd)}.
+                        If not canceled, billing starts automatically after trial.
+                      </div>
+                    ) : null}
+                    {isManageOnlySubscriptionStatus ? (
+                      <div className="mt-4 rounded-xl border border-amber-300/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+                        This subscription requires action before access is restored. Open Stripe portal to update payment details.
+                      </div>
+                    ) : null}
+                    {hasBlockingSubscriptionStatus ? (
+                      <div className="mt-4">
+                        <Button
+                          type="button"
+                          onClick={handleManageSubscription}
+                          disabled={isOpeningManage}
+                          className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white"
+                        >
+                          {isOpeningManage ? "Opening..." : "Manage Subscription"}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </section>
+                ) : null}
+              </>
+            )}
 
             <div className="mt-10 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch">
               {orderedPlans.map((plan, index) => {
@@ -660,7 +727,7 @@ const SubscriptionPage = () => {
                               ? setTrialModalPlan(plan)
                               : handleChoosePlan(plan)
                         }
-                        disabled={isCheckoutLoading || (isOpeningManage && hasBlockingSubscriptionStatus)}
+                        disabled={isRedirectingToStripe || isCheckoutLoading || (isOpeningManage && hasBlockingSubscriptionStatus)}
                         className={`w-full ${
                           isCurrentSubscribedPlan
                             ? "bg-emerald-500 hover:bg-emerald-600"
@@ -668,9 +735,9 @@ const SubscriptionPage = () => {
                         } text-white`}
                       >
                         {isCheckoutLoading
-                          ? "Redirecting..."
+                          ? "Redirecting to checkout..."
                           : isOpeningManage && hasBlockingSubscriptionStatus
-                            ? "Opening..."
+                            ? "Opening portal..."
                           : hasBlockingSubscriptionStatus && isCurrentSubscribedPlan
                             ? "Manage Subscription"
                           : isTrialEligiblePlan
@@ -823,6 +890,7 @@ const SubscriptionPage = () => {
               <button
                 type="button"
                 onClick={() => setTrialModalPlan(null)}
+                disabled={isRedirectingToStripe}
                 className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -842,12 +910,14 @@ const SubscriptionPage = () => {
               <Button
                 type="button"
                 onClick={() => setTrialModalPlan(null)}
+                disabled={isRedirectingToStripe}
                 className="bg-white/10 hover:bg-white/20 text-white border border-white/20"
               >
                 Not now
               </Button>
               <Button
                 type="button"
+                disabled={isRedirectingToStripe}
                 onClick={async () => {
                   const selectedPlan = trialModalPlan
                   setTrialModalPlan(null)
@@ -855,7 +925,7 @@ const SubscriptionPage = () => {
                 }}
                 className="bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-600 hover:to-violet-600 text-white"
               >
-                Continue to Trial Checkout
+                {isStartingCheckout ? "Redirecting..." : "Continue to Trial Checkout"}
               </Button>
             </div>
           </div>

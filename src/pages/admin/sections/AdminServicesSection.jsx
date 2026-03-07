@@ -580,6 +580,14 @@ export default function AdminServicesSection({
               </span>
               . All actions and history are limited to this user.
             </p>
+            {String(userCycleStats?.onboardingRequirementsMessage || "").trim() ? (
+              <div className="mt-3 rounded-lg border border-emerald-200/25 bg-emerald-500/5 px-3 py-2">
+                <p className="text-[11px] uppercase tracking-wide text-emerald-200/80">Onboarding Requirements</p>
+                <p className="text-sm text-emerald-100 mt-1 whitespace-pre-wrap">
+                  {String(userCycleStats.onboardingRequirementsMessage).trim()}
+                </p>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
