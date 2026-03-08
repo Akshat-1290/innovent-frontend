@@ -130,6 +130,26 @@
       "learnMoreLink": "https://innovent.com/cloud-security-platform"
     }
   ],
+  "subscription": {
+    "faqs": [
+      {
+        "q": "Can I change my plan later?",
+        "a": "Yes. You can upgrade or downgrade your subscription anytime from your account settings."
+      },
+      {
+        "q": "Will I be charged automatically every month?",
+        "a": "Yes, billing is monthly and renews automatically until you cancel."
+      },
+      {
+        "q": "What happens if I cancel?",
+        "a": "Your plan stays active until the current billing cycle ends, then it won't renew."
+      },
+      {
+        "q": "Do you offer custom enterprise plans?",
+        "a": "Yes. Contact us for custom workflow, volume-based pricing, and dedicated support options."
+      }
+    ]
+  },
   "services": [
     {
       "icon": "Code2",

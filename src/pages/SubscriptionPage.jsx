@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { apiClient } from "@/lib/apiClient"
 import { toast } from "react-hot-toast"
 import { useAuth } from "@/hooks/useAuth"
+import { useConfig } from "@/hooks/useConfig"
 import { useLocation, useNavigate } from "react-router-dom"
 
 const PLAN_ICONS = {
@@ -79,6 +80,7 @@ const resolveErrorMessage = (error, fallbackMessage) => {
 }
 
 const SubscriptionPage = () => {
+  const config = useConfig()
   const [plans, setPlans] = useState([])
   const [isLoadingPlans, setIsLoadingPlans] = useState(true)
   const [openFaqIndex, setOpenFaqIndex] = useState(0)
@@ -362,24 +364,36 @@ const SubscriptionPage = () => {
     })
   }, [orderedPlans])
 
-  const faqItems = [
-    {
-      q: "Can I change my plan later?",
-      a: "Yes. You can upgrade or downgrade your subscription anytime from your account settings.",
-    },
-    {
-      q: "Will I be charged automatically every month?",
-      a: "Yes, billing is monthly and renews automatically until you cancel.",
-    },
-    {
-      q: "What happens if I cancel?",
-      a: "Your plan stays active until the current billing cycle ends, then it won't renew.",
-    },
-    {
-      q: "Do you offer custom enterprise plans?",
-      a: "Yes. Contact us for custom workflow, volume-based pricing, and dedicated support options.",
-    },
-  ]
+  const faqItems = useMemo(() => {
+    const configuredFaqs = Array.isArray(config?.subscription?.faqs) ? config.subscription.faqs : []
+    const normalizedFaqs = configuredFaqs
+      .map((item) => ({
+        q: String(item?.q || "").trim(),
+        a: String(item?.a || "").trim(),
+      }))
+      .filter((item) => item.q && item.a)
+
+    if (normalizedFaqs.length > 0) return normalizedFaqs
+
+    return [
+      {
+        q: "Can I change my plan later?",
+        a: "Yes. You can upgrade or downgrade your subscription anytime from your account settings.",
+      },
+      {
+        q: "Will I be charged automatically every month?",
+        a: "Yes, billing is monthly and renews automatically until you cancel.",
+      },
+      {
+        q: "What happens if I cancel?",
+        a: "Your plan stays active until the current billing cycle ends, then it won't renew.",
+      },
+      {
+        q: "Do you offer custom enterprise plans?",
+        a: "Yes. Contact us for custom workflow, volume-based pricing, and dedicated support options.",
+      },
+    ]
+  }, [config?.subscription?.faqs])
 
   const handleChoosePlan = async (plan, { useTrial = false } = {}) => {
     let loadingToastId = ""

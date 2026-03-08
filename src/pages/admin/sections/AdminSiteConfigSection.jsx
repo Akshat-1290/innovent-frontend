@@ -469,6 +469,96 @@ export default function AdminSiteConfigSection({
         </div>
       </motion.div>
 
+      {/* Subscription FAQ Section */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
+      >
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-xl font-semibold text-white">Subscription FAQs</h3>
+          {isEditingSiteConfig && (
+            <Button
+              onClick={() => {
+                const newConfig = { ...siteConfiguration }
+                if (!newConfig.subscription) newConfig.subscription = {}
+                if (!Array.isArray(newConfig.subscription.faqs)) newConfig.subscription.faqs = []
+                newConfig.subscription.faqs.push({ q: "", a: "" })
+                setSiteConfiguration(newConfig)
+              }}
+              className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add FAQ
+            </Button>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          {(Array.isArray(siteConfiguration?.subscription?.faqs) ? siteConfiguration.subscription.faqs : []).map(
+            (faq, index) => (
+              <div key={index} className="bg-white/5 rounded-lg p-4 space-y-3">
+                <div className="flex justify-between items-start gap-4">
+                  <div className="flex-1 space-y-3">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-300 mb-1">Question</label>
+                      <input
+                        type="text"
+                        value={faq?.q || ""}
+                        onChange={(e) => {
+                          const newConfig = { ...siteConfiguration }
+                          if (!newConfig.subscription) newConfig.subscription = {}
+                          if (!Array.isArray(newConfig.subscription.faqs)) newConfig.subscription.faqs = []
+                          newConfig.subscription.faqs[index].q = e.target.value
+                          setSiteConfiguration(newConfig)
+                        }}
+                        disabled={!isEditingSiteConfig}
+                        className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-300 mb-1">Answer</label>
+                      <textarea
+                        value={faq?.a || ""}
+                        onChange={(e) => {
+                          const newConfig = { ...siteConfiguration }
+                          if (!newConfig.subscription) newConfig.subscription = {}
+                          if (!Array.isArray(newConfig.subscription.faqs)) newConfig.subscription.faqs = []
+                          newConfig.subscription.faqs[index].a = e.target.value
+                          setSiteConfiguration(newConfig)
+                        }}
+                        disabled={!isEditingSiteConfig}
+                        rows={3}
+                        className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                      />
+                    </div>
+                  </div>
+                  {isEditingSiteConfig && (
+                    <Button
+                      onClick={() => {
+                        const newConfig = { ...siteConfiguration }
+                        if (!newConfig.subscription) newConfig.subscription = {}
+                        if (!Array.isArray(newConfig.subscription.faqs)) newConfig.subscription.faqs = []
+                        newConfig.subscription.faqs.splice(index, 1)
+                        setSiteConfiguration(newConfig)
+                      }}
+                      className="text-red-400 hover:text-red-300 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ),
+          )}
+
+          {(Array.isArray(siteConfiguration?.subscription?.faqs) ? siteConfiguration.subscription.faqs.length : 0) === 0 ? (
+            <div className="rounded-lg border border-white/10 bg-white/5 p-4 text-sm text-gray-300">
+              No subscription FAQs configured.
+            </div>
+          ) : null}
+        </div>
+      </motion.div>
+
       {/* Products Section */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
