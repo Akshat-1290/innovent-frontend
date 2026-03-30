@@ -150,6 +150,28 @@
       }
     ]
   },
+  "profileOptions": {
+    "preferredLocations": [
+      "Bengaluru",
+      "Hyderabad",
+      "Pune",
+      "Chennai",
+      "Mumbai",
+      "Delhi NCR",
+      "Remote"
+    ],
+    "preferredJobTypes": [
+      "Full-time",
+      "Part-time",
+      "Contract",
+      "Internship"
+    ],
+    "preferredWorkModes": [
+      "Remote",
+      "Hybrid",
+      "On-site"
+    ]
+  },
   "services": [
     {
       "icon": "Code2",

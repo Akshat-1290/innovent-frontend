@@ -6,10 +6,11 @@ import { MapPin, Briefcase, FileText, UserRound, Sparkles, ImagePlus } from "luc
 import { useAuth } from "@/hooks/useAuth"
 import { apiClient } from "@/lib/apiClient"
 import { useBeforeUnload, useBlocker } from "react-router-dom"
+import { useConfig } from "@/hooks/useConfig"
 import PhoneInput from "react-phone-input-2"
 import "react-phone-input-2/lib/style.css"
 
-const LOCATION_OPTIONS = [
+const DEFAULT_LOCATION_OPTIONS = [
   "Bengaluru",
   "Hyderabad",
   "Pune",
@@ -19,13 +20,17 @@ const LOCATION_OPTIONS = [
   "Remote",
 ]
 
-const JOB_TYPE_OPTIONS = [
+const DEFAULT_JOB_TYPE_OPTIONS = [
   "Full-time",
   "Part-time",
   "Contract",
   "Internship",
+]
+
+const DEFAULT_WORK_MODE_OPTIONS = [
   "Remote",
   "Hybrid",
+  "On-site",
 ]
 
 const MAX_PROFILE_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
@@ -83,6 +88,7 @@ const buildSnapshot = (values) => ({
   targetRoles: normalizeCommaList(values.targetRoles || ""),
   preferredLocations: Array.isArray(values.preferredLocations) ? [...values.preferredLocations] : [],
   preferredJobTypes: Array.isArray(values.preferredJobTypes) ? [...values.preferredJobTypes] : [],
+  preferredWorkModes: Array.isArray(values.preferredWorkModes) ? [...values.preferredWorkModes] : [],
   resumeUrl: values.resumeUrl || "",
   resumeFileName: values.resumeFileName || "",
   profilePhotoUrl: values.profilePhotoUrl || "",
@@ -93,6 +99,7 @@ const buildSnapshot = (values) => ({
 })
 
 export default function ProfilePage() {
+  const config = useConfig()
   const { user, isAuthChecking } = useAuth()
   const [form, setForm] = useState({
     fullName: user?.name || "",
@@ -104,6 +111,7 @@ export default function ProfilePage() {
     skills: "",
     preferredLocations: [],
     preferredJobTypes: [],
+    preferredWorkModes: [],
     resume: null,
     resumeUrl: "",
     resumeFileName: "",
@@ -127,6 +135,27 @@ export default function ProfilePage() {
   const [initialSnapshot, setInitialSnapshot] = useState(null)
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false)
   const isSaveAndLeaveRef = useRef(false)
+  const locationOptions = useMemo(() => {
+    const options = Array.isArray(config?.profileOptions?.preferredLocations)
+      ? config.profileOptions.preferredLocations
+      : []
+    const normalized = options.map((item) => String(item || "").trim()).filter(Boolean)
+    return normalized.length > 0 ? normalized : DEFAULT_LOCATION_OPTIONS
+  }, [config?.profileOptions?.preferredLocations])
+  const jobTypeOptions = useMemo(() => {
+    const options = Array.isArray(config?.profileOptions?.preferredJobTypes)
+      ? config.profileOptions.preferredJobTypes
+      : []
+    const normalized = options.map((item) => String(item || "").trim()).filter(Boolean)
+    return normalized.length > 0 ? normalized : DEFAULT_JOB_TYPE_OPTIONS
+  }, [config?.profileOptions?.preferredJobTypes])
+  const workModeOptions = useMemo(() => {
+    const options = Array.isArray(config?.profileOptions?.preferredWorkModes)
+      ? config.profileOptions.preferredWorkModes
+      : []
+    const normalized = options.map((item) => String(item || "").trim()).filter(Boolean)
+    return normalized.length > 0 ? normalized : DEFAULT_WORK_MODE_OPTIONS
+  }, [config?.profileOptions?.preferredWorkModes])
 
   useEffect(() => {
     if (!form.profilePhoto) {
@@ -167,6 +196,7 @@ export default function ProfilePage() {
           targetRoles: Array.isArray(profile.targetRoles) ? profile.targetRoles.join(", ") : "",
           preferredLocations: Array.isArray(profile.preferredLocations) ? profile.preferredLocations : [],
           preferredJobTypes: Array.isArray(profile.preferredJobTypes) ? profile.preferredJobTypes : [],
+          preferredWorkModes: Array.isArray(profile.preferredWorkModes) ? profile.preferredWorkModes : [],
           resume: null,
           resumeUrl: profile.resumeUrl || "",
           resumeFileName: profile.resumeFileName || "",
@@ -469,6 +499,7 @@ export default function ProfilePage() {
       payload.append("targetRoles", form.targetRoles)
       payload.append("preferredLocations", JSON.stringify(form.preferredLocations))
       payload.append("preferredJobTypes", JSON.stringify(form.preferredJobTypes))
+      payload.append("preferredWorkModes", JSON.stringify(form.preferredWorkModes))
       payload.append("customProfileAnswers", JSON.stringify(form.customProfileAnswers || {}))
 
       if (form.profilePhoto) {
@@ -502,6 +533,7 @@ export default function ProfilePage() {
         targetRoles: Array.isArray(profile.targetRoles) ? profile.targetRoles.join(", ") : form.targetRoles,
         preferredLocations: Array.isArray(profile.preferredLocations) ? profile.preferredLocations : form.preferredLocations,
         preferredJobTypes: Array.isArray(profile.preferredJobTypes) ? profile.preferredJobTypes : form.preferredJobTypes,
+        preferredWorkModes: Array.isArray(profile.preferredWorkModes) ? profile.preferredWorkModes : form.preferredWorkModes,
         profilePhoto: null,
         profilePhotoUrl: profile.profilePhotoUrl || form.profilePhotoUrl,
         resume: null,
@@ -724,7 +756,7 @@ export default function ProfilePage() {
                   <h2 className="text-xl font-semibold text-white">Preferred Locations</h2>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {LOCATION_OPTIONS.map((location) => {
+                  {locationOptions.map((location) => {
                     const selected = form.preferredLocations.includes(location)
                     return (
                       <button
@@ -751,7 +783,7 @@ export default function ProfilePage() {
                   <h2 className="text-xl font-semibold text-white">Preferred Job Types</h2>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {JOB_TYPE_OPTIONS.map((jobType) => {
+                  {jobTypeOptions.map((jobType) => {
                     const selected = form.preferredJobTypes.includes(jobType)
                     return (
                       <button
@@ -770,6 +802,32 @@ export default function ProfilePage() {
                   })}
                 </div>
                 {errors.preferredJobTypes && <p className="mt-2 text-xs text-red-400">{errors.preferredJobTypes}</p>}
+              </div>
+
+              <div className={cardClasses}>
+                <div className="flex items-center gap-2 mb-4">
+                  <Briefcase className="w-5 h-5 text-violet-400" />
+                  <h2 className="text-xl font-semibold text-white">Preferred Work Modes</h2>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {workModeOptions.map((workMode) => {
+                    const selected = form.preferredWorkModes.includes(workMode)
+                    return (
+                      <button
+                        key={workMode}
+                        type="button"
+                        onClick={() => toggleSelection("preferredWorkModes", workMode)}
+                        className={`px-3 py-2 text-sm rounded-lg border transition-colors ${
+                          selected
+                            ? "bg-sky-500/20 text-sky-300 border-sky-400"
+                            : "bg-gray-800 text-gray-300 border-gray-700 hover:border-sky-500/60"
+                        }`}
+                      >
+                        {workMode}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
 
               {profileQuestions.length > 0 ? (

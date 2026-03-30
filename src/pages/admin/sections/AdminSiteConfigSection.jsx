@@ -559,6 +559,96 @@ export default function AdminSiteConfigSection({
         </div>
       </motion.div>
 
+      {/* Profile Options Section */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="bg-white/5 backdrop-blur-sm rounded-xl p-6 border border-white/10"
+      >
+        <h3 className="text-xl font-semibold text-white mb-4">Profile Options</h3>
+        <p className="text-sm text-gray-300 mb-4">
+          Configure selectable options for profile preferences.
+        </p>
+
+        <div className="space-y-6">
+          {[
+            {
+              key: "preferredLocations",
+              label: "Preferred Locations",
+              placeholder: "Location option",
+            },
+            {
+              key: "preferredJobTypes",
+              label: "Preferred Job Types",
+              placeholder: "Job type option",
+            },
+            {
+              key: "preferredWorkModes",
+              label: "Preferred Work Modes",
+              placeholder: "Work mode option",
+            },
+          ].map((section) => (
+            <div key={section.key}>
+              <div className="flex justify-between items-center mb-3">
+                <h4 className="text-lg font-medium text-white">{section.label}</h4>
+                {isEditingSiteConfig && (
+                  <Button
+                    onClick={() => {
+                      const newConfig = { ...siteConfiguration }
+                      if (!newConfig.profileOptions) newConfig.profileOptions = {}
+                      if (!Array.isArray(newConfig.profileOptions[section.key])) newConfig.profileOptions[section.key] = []
+                      newConfig.profileOptions[section.key].push("")
+                      setSiteConfiguration(newConfig)
+                    }}
+                    className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 px-3 py-1 rounded-md flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" /> Add Option
+                  </Button>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {(Array.isArray(siteConfiguration?.profileOptions?.[section.key])
+                  ? siteConfiguration.profileOptions[section.key]
+                  : []
+                ).map((value, index) => (
+                  <div key={`${section.key}-${index}`} className="flex items-center gap-3">
+                    <input
+                      type="text"
+                      value={value || ""}
+                      onChange={(e) => {
+                        const newConfig = { ...siteConfiguration }
+                        if (!newConfig.profileOptions) newConfig.profileOptions = {}
+                        if (!Array.isArray(newConfig.profileOptions[section.key])) newConfig.profileOptions[section.key] = []
+                        newConfig.profileOptions[section.key][index] = e.target.value
+                        setSiteConfiguration(newConfig)
+                      }}
+                      placeholder={section.placeholder}
+                      disabled={!isEditingSiteConfig}
+                      className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500/50 text-white disabled:opacity-50"
+                    />
+                    {isEditingSiteConfig && (
+                      <Button
+                        onClick={() => {
+                          const newConfig = { ...siteConfiguration }
+                          if (!newConfig.profileOptions) newConfig.profileOptions = {}
+                          if (!Array.isArray(newConfig.profileOptions[section.key])) newConfig.profileOptions[section.key] = []
+                          newConfig.profileOptions[section.key].splice(index, 1)
+                          setSiteConfiguration(newConfig)
+                        }}
+                        className="text-red-400 hover:text-red-300 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </motion.div>
+
       {/* Products Section */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
