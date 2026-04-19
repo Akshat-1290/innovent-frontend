@@ -95,9 +95,10 @@ const SubscriptionPage = () => {
   const notifiedCheckoutSessionsRef = useRef(new Set())
   const hasAutoRefreshAttemptedRef = useRef(false)
   const handledQueryRef = useRef("")
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated, isAuthChecking, user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const canAccessSubscription = isAuthenticated && Boolean(user?.isEmailVerified)
   const normalizedSubscriptionStatus = String(currentSubscription?.status || "").toLowerCase()
   const derivedStatusCategory =
     statusCategory ||
@@ -131,9 +132,19 @@ const SubscriptionPage = () => {
   const isSubscriptionStatusSyncing = isSubscriptionSyncing || shouldPollSubscription
 
   useEffect(() => {
+    if (isAuthChecking) return
+    if (canAccessSubscription) return
+    navigate("/auth/login", { replace: true, state: { from: "/subscription" } })
+  }, [isAuthChecking, canAccessSubscription, navigate])
+
+  useEffect(() => {
     let isDisposed = false
 
     const loadPlans = async () => {
+      if (isAuthChecking || !canAccessSubscription) {
+        setIsLoadingPlans(false)
+        return
+      }
       try {
         setIsLoadingPlans(true)
         const { response, data } = await apiClient.get("/api/subscription-plans")
@@ -186,7 +197,7 @@ const SubscriptionPage = () => {
     return () => {
       isDisposed = true
     }
-  }, [isAuthenticated, user?.subscription])
+  }, [isAuthenticated, isAuthChecking, canAccessSubscription, user?.subscription])
 
   useEffect(() => {
     if (!location.search) return
@@ -486,6 +497,10 @@ const SubscriptionPage = () => {
     await handleChoosePlan(candidatePlan)
   }
 
+  if (!isAuthChecking && !canAccessSubscription) {
+    return null
+  }
+
   if (isLoadingPlans) {
     return (
       <div className="min-h-screen bg-gray-900 flex items-center justify-center pt-20">
@@ -671,6 +686,8 @@ const SubscriptionPage = () => {
               </>
             )}
 
+            {!hasBlockingSubscriptionStatus ? (
+              <>
             <div className="mt-10 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch">
               {orderedPlans.map((plan, index) => {
                 const Icon = PLAN_ICONS[plan.slug] || Sparkles
@@ -860,6 +877,8 @@ const SubscriptionPage = () => {
               <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-center text-sm text-gray-300">Secure billing-ready flow</div>
             </div>
 
+            </>
+            ) : null}
             <section className="mt-10 rounded-2xl border border-white/10 bg-white/5 p-5 sm:p-6">
               <h3 className="text-lg font-semibold text-white">Frequently Asked Questions</h3>
               <div className="mt-5 space-y-4">

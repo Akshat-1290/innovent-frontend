@@ -23,7 +23,8 @@ export default function Navbar() {
   const [lastScrollY, setLastScrollY] = useState(0)
   const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false)
   const config = useConfig()
-  const { isAuthenticated, logout } = useAuth()
+  const { isAuthenticated, user, logout } = useAuth()
+  const canAccessSubscription = isAuthenticated && Boolean(user?.isEmailVerified)
 
   useEffect(() => {
     const handleScroll = () => {
@@ -88,12 +89,14 @@ export default function Navbar() {
                   Products
                 </Link>
               )}
-              <Link
-                to="/subscription"
-                className="text-white hover:text-gray-300 transition-colors duration-300"
-              >
-                Subscription
-              </Link>
+              {canAccessSubscription && (
+                <Link
+                  to="/subscription"
+                  className="text-white hover:text-gray-300 transition-colors duration-300"
+                >
+                  Subscription
+                </Link>
+              )}
               {isAuthenticated && (
                 <Link
                   to="/services"
@@ -187,12 +190,14 @@ export default function Navbar() {
                   Sign Up
                 </Link>
               )}
-              <Link
-                to="/subscription"
-                className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
-              >
-                Subscription
-              </Link>
+              {canAccessSubscription && (
+                <Link
+                  to="/subscription"
+                  className="block px-3 py-2 text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 rounded-lg"
+                >
+                  Subscription
+                </Link>
+              )}
               {isAuthenticated && (
                 <Link
                   to="/services"
