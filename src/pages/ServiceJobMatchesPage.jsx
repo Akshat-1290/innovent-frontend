@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { motion } from "framer-motion"
 import {
   BriefcaseBusiness,
@@ -10,6 +10,7 @@ import {
   Target,
   ShieldCheck,
   XCircle,
+  Sparkles,
 } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
@@ -43,6 +44,33 @@ const formatDate = (value) => {
 }
 
 const getStatusLabel = (value) => String(value || "matched").replaceAll("_", " ")
+const getFitScoreTone = (score) => {
+  const numeric = Number(score || 0)
+  if (numeric >= 80) return "from-emerald-400 to-teal-400"
+  if (numeric >= 60) return "from-violet-400 to-indigo-400"
+  if (numeric >= 40) return "from-amber-400 to-orange-400"
+  return "from-rose-400 to-pink-400"
+}
+const formatCompactNumber = (value) => {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return "N/A"
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(numeric)
+}
+const formatSalaryDetails = (match) => {
+  if (match.salaryRange && !/\$?0(\.0+)?/i.test(String(match.salaryRange).trim())) return match.salaryRange
+  const parts = []
+  if (Number.isFinite(match.minAnnualSalaryUsd) && Number(match.minAnnualSalaryUsd) > 0) {
+    parts.push(`Min $${formatCompactNumber(match.minAnnualSalaryUsd)}`)
+  }
+  if (Number.isFinite(match.maxAnnualSalaryUsd) && Number(match.maxAnnualSalaryUsd) > 0) {
+    parts.push(`Max $${formatCompactNumber(match.maxAnnualSalaryUsd)}`)
+  }
+  if (Number.isFinite(match.avgAnnualSalaryUsd) && Number(match.avgAnnualSalaryUsd) > 0) {
+    parts.push(`Avg $${formatCompactNumber(match.avgAnnualSalaryUsd)}`)
+  }
+  return parts.join(" | ") || "Not available"
+}
+const trimList = (items, count = 8) => (Array.isArray(items) ? items.filter(Boolean).slice(0, count) : [])
 
 const ServiceJobMatchesPage = () => {
   const navigate = useNavigate()
@@ -63,6 +91,11 @@ const ServiceJobMatchesPage = () => {
     approvedByCandidate: 0,
     rejectedByCandidate: 0,
   })
+  const [jobsMatchedUsage, setJobsMatchedUsage] = useState({
+    limit: 0,
+    used: 0,
+    remaining: 0,
+  })
   const [consentModal, setConsentModal] = useState({
     isOpen: false,
     matchId: "",
@@ -71,49 +104,53 @@ const ServiceJobMatchesPage = () => {
   })
   const [consentNote, setConsentNote] = useState("")
   const [isSubmittingDecision, setIsSubmittingDecision] = useState(false)
+  const [expandedSummaries, setExpandedSummaries] = useState({})
+  const [refreshModal, setRefreshModal] = useState({
+    isOpen: false,
+    status: "idle",
+    progress: 0,
+    message: "",
+    acknowledged: false,
+  })
 
   const currentMatches = useMemo(
     () => (Array.isArray(currentCycle?.jobMatches) ? currentCycle.jobMatches : []),
     [currentCycle]
   )
 
-  useEffect(() => {
-    let isDisposed = false
-
-    const loadData = async () => {
-      try {
-        setIsLoading(true)
-        const { response, data } = await apiClient.get("/api/services/job-matches", { auth: true })
-        if (!response.ok || !data?.success) {
-          throw new Error(data?.message || "Unable to load job matches")
-        }
-        if (isDisposed) return
-        setOnboardingRequired(Boolean(data.onboardingRequired))
-        setProfileReadiness(data.profileReadiness || { isReady: true, missingItems: [], profileCompletion: 0 })
-        setCurrentCycle(data.currentCycle || null)
-        setHistoryCycles(Array.isArray(data.historyCycles) ? data.historyCycles : [])
-        setSummary(data.summary || {
-          total: 0,
-          matched: 0,
-          shared: 0,
-          shortlisted: 0,
-          approvedByCandidate: 0,
-          rejectedByCandidate: 0,
-        })
-      } catch (error) {
-        if (isDisposed) return
-        console.error("Load service job matches error:", error)
-        toast.error(error.message || "Unable to load job matches")
-      } finally {
-        if (!isDisposed) setIsLoading(false)
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    try {
+      if (!silent) setIsLoading(true)
+      const { response, data } = await apiClient.get("/api/services/job-matches", { auth: true })
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || "Unable to load job matches")
       }
-    }
-
-    loadData()
-    return () => {
-      isDisposed = true
+      setOnboardingRequired(Boolean(data.onboardingRequired))
+      setProfileReadiness(data.profileReadiness || { isReady: true, missingItems: [], profileCompletion: 0 })
+      setCurrentCycle(data.currentCycle || null)
+      setHistoryCycles(Array.isArray(data.historyCycles) ? data.historyCycles : [])
+      setJobsMatchedUsage(data.jobsMatchedUsage || { limit: 0, used: 0, remaining: 0 })
+      setSummary(data.summary || {
+        total: 0,
+        matched: 0,
+        shared: 0,
+        shortlisted: 0,
+        approvedByCandidate: 0,
+        rejectedByCandidate: 0,
+      })
+    } catch (error) {
+      console.error("Load service job matches error:", error)
+      if (!silent) {
+        toast.error(error.message || "Unable to load job matches")
+      }
+    } finally {
+      if (!silent) setIsLoading(false)
     }
   }, [])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
 
   if (isLoading) {
     return (
@@ -183,6 +220,78 @@ const ServiceJobMatchesPage = () => {
     setConsentModal({ isOpen: false, matchId: "", roleTitle: "", companyName: "" })
     setConsentNote("")
   }
+  const toggleSummary = (matchId) => {
+    setExpandedSummaries((prev) => ({
+      ...prev,
+      [matchId]: !prev[matchId],
+    }))
+  }
+  const profileCompletionValue = Number(profileReadiness.profileCompletion || 0)
+  const openRefreshModal = () => {
+    setRefreshModal({
+      isOpen: true,
+      status: "idle",
+      progress: 0,
+      message: "",
+      acknowledged: false,
+    })
+  }
+  const closeRefreshModal = () => {
+    if (refreshModal.status === "loading") return
+    setRefreshModal((prev) => ({ ...prev, isOpen: false }))
+  }
+  const runRefreshMatches = async () => {
+    try {
+      setRefreshModal((prev) => ({
+        ...prev,
+        status: "loading",
+        progress: 0,
+        message: "",
+      }))
+      const progressInterval = setInterval(() => {
+        setRefreshModal((prev) => ({
+          ...prev,
+          progress: prev.progress >= 90 ? prev.progress : prev.progress + Math.floor(Math.random() * 10) + 5,
+        }))
+      }, 600)
+
+      const { response, data } = await apiClient.post("/api/services/job-matches/refresh", {}, { auth: true })
+      clearInterval(progressInterval)
+
+      if (!response.ok || !data?.success) {
+        if (data?.profileReadiness) {
+          setProfileReadiness(data.profileReadiness)
+        }
+        if (data?.currentCycle) {
+          setCurrentCycle(data.currentCycle)
+        }
+        if (data?.summary) {
+          setSummary(data.summary)
+        }
+        if (data?.jobsMatchedUsage) {
+          setJobsMatchedUsage(data.jobsMatchedUsage)
+        }
+        throw new Error(data?.message || "Unable to refresh job matches")
+      }
+
+      if (data?.currentCycle) setCurrentCycle(data.currentCycle)
+      if (data?.summary) setSummary(data.summary)
+      if (data?.jobsMatchedUsage) setJobsMatchedUsage(data.jobsMatchedUsage)
+      setRefreshModal((prev) => ({
+        ...prev,
+        status: "success",
+        progress: 100,
+        message: data?.message || "New job matches have been added.",
+      }))
+    } catch (error) {
+      console.error("Refresh job matches error:", error)
+      setRefreshModal((prev) => ({
+        ...prev,
+        status: "error",
+        message: error.message || "Something went wrong while refreshing matches.",
+      }))
+    }
+  }
 
   const submitDecision = async (decision) => {
     try {
@@ -235,8 +344,18 @@ const ServiceJobMatchesPage = () => {
               <p className="text-xs text-violet-200 mt-2">
                 Cycle: {currentCycle?.planName || "Plan"} ({currentCycle?.cycleKey || "N/A"})
               </p>
+              {jobsMatchedUsage.limit > 0 ? (
+                <p className="text-xs text-gray-400 mt-2">
+                  Slots used: {jobsMatchedUsage.used} / {jobsMatchedUsage.limit} | Remaining: {jobsMatchedUsage.remaining}
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
+              {jobsMatchedUsage.remaining > 0 ? (
+                <Button type="button" onClick={openRefreshModal} className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white">
+                  Find More Matches
+                </Button>
+              ) : null}
               <Button type="button" onClick={() => navigate("/services/applications")} className="bg-violet-500/20 hover:bg-violet-500/35 text-violet-100 border border-violet-300/30">
                 View Applications
               </Button>
@@ -294,6 +413,36 @@ const ServiceJobMatchesPage = () => {
           </article>
         </section>
 
+        {jobsMatchedUsage.limit > 0 ? (
+          <section className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-white">Need More Matches?</h2>
+                <p className="text-sm text-gray-300 mt-1">
+                  You still have {jobsMatchedUsage.remaining} job match slot{jobsMatchedUsage.remaining === 1 ? "" : "s"} left in this cycle.
+                </p>
+                <p className="text-xs text-gray-400 mt-2">
+                  We&apos;ll search again using your latest profile, skip duplicates, and only add up to your remaining allowance.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {jobsMatchedUsage.remaining > 0 ? (
+                  <Button type="button" onClick={openRefreshModal} className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white">
+                    Run Auto Matching Again
+                  </Button>
+                ) : (
+                  <Button type="button" disabled className="bg-white/10 text-gray-400">
+                    Match Limit Reached
+                  </Button>
+                )}
+                <Button type="button" onClick={() => navigate("/profile")} className="bg-white/10 hover:bg-white/20 text-white">
+                  Update Profile
+                </Button>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         <section className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5">
           <div className="flex items-center justify-between gap-3 mb-4">
             <h2 className="text-xl font-semibold text-white">Current Cycle Job Matches</h2>
@@ -331,18 +480,130 @@ const ServiceJobMatchesPage = () => {
                     ) : null}
                   </div>
 
+                  <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs uppercase tracking-wide text-gray-400">Fit Score</p>
+                      <p className="text-sm font-semibold text-white">
+                        {Number.isFinite(match.fitScore) ? `${match.fitScore}%` : "N/A"}
+                      </p>
+                    </div>
+                    <div className="mt-2 h-2 rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${getFitScoreTone(match.fitScore)}`}
+                        style={{ width: `${Math.max(0, Math.min(100, Number(match.fitScore || 0)))}%` }}
+                      />
+                    </div>
+                  </div>
+
                   <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 text-xs">
                     <p className="text-gray-300"><span className="text-gray-500">Location:</span> {match.location || "N/A"}</p>
                     <p className="text-gray-300"><span className="text-gray-500">Job Type:</span> {match.jobType || "N/A"}</p>
                     <p className="text-gray-300"><span className="text-gray-500">Work Mode:</span> {match.workMode || "N/A"}</p>
-                    <p className="text-gray-300"><span className="text-gray-500">Fit Score:</span> {Number.isFinite(match.fitScore) ? `${match.fitScore}%` : "N/A"}</p>
+                    <p className="text-gray-300"><span className="text-gray-500">Seniority:</span> {match.seniority || "N/A"}</p>
                     <p className="text-gray-300"><span className="text-gray-500">Shared:</span> {formatDate(match.sharedAt)}</p>
                     <p className="text-gray-300"><span className="text-gray-500">Posted:</span> {formatDate(match.postedAt)}</p>
-                    <p className="text-gray-300 sm:col-span-2"><span className="text-gray-500">Salary:</span> {match.salaryRange || "N/A"}</p>
-                    <p className="text-gray-300 sm:col-span-2"><span className="text-gray-500">Source:</span> {match.source || "N/A"}</p>
+                    <p className="text-gray-300"><span className="text-gray-500">Discovered:</span> {formatDate(match.discoveredAt)}</p>
+                    <p className="text-gray-300"><span className="text-gray-500">Easy Apply:</span> {match.easyApply ? "Yes" : "No / Unknown"}</p>
+                    <p className="text-gray-300 sm:col-span-2"><span className="text-gray-500">Salary:</span> {formatSalaryDetails(match)}</p>
                   </div>
 
-                  {match.notes ? <p className="text-sm text-gray-300 mt-3">{match.notes}</p> : null}
+                  {match.notes ? (
+                    <div className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3">
+                      <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">Why This Match</p>
+                      <p className="text-sm text-gray-300">{match.notes}</p>
+                    </div>
+                  ) : null}
+
+                  {match.description ? (
+                    <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
+                      <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">Job Summary</p>
+                      <p className="text-sm text-gray-300 whitespace-pre-line">
+                        {expandedSummaries[match.id] || String(match.description).length <= 320
+                          ? match.description
+                          : `${String(match.description).slice(0, 320).trim()}...`}
+                      </p>
+                      {String(match.description).length > 320 ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleSummary(match.id)}
+                          className="mt-2 text-xs text-violet-200 hover:text-violet-100 underline underline-offset-4"
+                        >
+                          {expandedSummaries[match.id] ? "Show less" : "Read full summary"}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {(trimList(match.technologySlugs).length > 0 || trimList(match.keywordSlugs).length > 0) ? (
+                    <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
+                      {trimList(match.technologySlugs).length > 0 ? (
+                        <div className="rounded-lg border border-white/10 bg-black/20 p-3">
+                          <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Technologies</p>
+                          <div className="flex flex-wrap gap-2">
+                            {trimList(match.technologySlugs).map((item) => (
+                              <span key={`${match.id}-tech-${item}`} className="text-[11px] px-2 py-1 rounded-full border border-violet-300/25 bg-violet-500/10 text-violet-100">
+                                {item}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      {trimList(match.keywordSlugs).length > 0 ? (
+                        <div className="rounded-lg border border-white/10 bg-black/20 p-3">
+                          <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Keywords</p>
+                          <div className="flex flex-wrap gap-2">
+                            {trimList(match.keywordSlugs).map((item) => (
+                              <span key={`${match.id}-keyword-${item}`} className="text-[11px] px-2 py-1 rounded-full border border-sky-300/25 bg-sky-500/10 text-sky-100">
+                                {item}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {match.companyDetails ? (
+                    <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
+                      <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Company Snapshot</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 text-xs">
+                        <p className="text-gray-300"><span className="text-gray-500">Industry:</span> {match.companyDetails.industry || "N/A"}</p>
+                        <p className="text-gray-300"><span className="text-gray-500">Country:</span> {match.companyDetails.country || "N/A"}</p>
+                        <p className="text-gray-300"><span className="text-gray-500">Employees:</span> {match.companyDetails.employeeCountRange || formatCompactNumber(match.companyDetails.employeeCount)}</p>
+                        <p className="text-gray-300"><span className="text-gray-500">Recruiting Agency:</span> {match.companyDetails.isRecruitingAgency ? "Yes" : "No"}</p>
+                        <p className="text-gray-300"><span className="text-gray-500">Jobs Open:</span> {formatCompactNumber(match.companyDetails.numJobs)}</p>
+                        <p className="text-gray-300"><span className="text-gray-500">Jobs in 30d:</span> {formatCompactNumber(match.companyDetails.numJobsLast30Days)}</p>
+                        <p className="text-gray-300"><span className="text-gray-500">Domain:</span> {match.companyDetails.domain || "N/A"}</p>
+                        <p className="text-gray-300"><span className="text-gray-500">Blurred:</span> {match.hasBlurredData ? "Yes" : "No"}</p>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {trimList(match.hiringTeam, 4).length > 0 ? (
+                    <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
+                      <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Hiring Team</p>
+                      <div className="space-y-2">
+                        {trimList(match.hiringTeam, 4).map((member, memberIndex) => (
+                          <div key={`${match.id}-hiring-${member.linkedinUrl || member.fullName || memberIndex}`} className="flex items-center justify-between gap-3 text-xs">
+                            <div>
+                              <p className="text-gray-200">{member.fullName || member.firstName || "Hiring contact"}</p>
+                              <p className="text-gray-500">{member.role || "Role not listed"}</p>
+                            </div>
+                            {member.linkedinUrl ? (
+                              <a
+                                href={member.linkedinUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-violet-200 hover:text-violet-100"
+                              >
+                                View
+                              </a>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
 
                   <div className="mt-3 flex flex-wrap gap-2">
                     {(match.links || []).map((link, linkIndex) => (
@@ -448,6 +709,121 @@ const ServiceJobMatchesPage = () => {
                 Cancel
               </Button>
             </div>
+          </div>
+        </div>
+      ) : null}
+      {refreshModal.isOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-gray-900 p-5">
+            {refreshModal.status === "idle" ? (
+              <>
+                <h3 className="text-xl font-semibold text-white">Find More Job Matches</h3>
+                <p className="text-sm text-gray-300 mt-2">
+                  We&apos;ll run automatic matching again using your latest profile and add only new opportunities to your current cycle.
+                </p>
+                <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-4 space-y-2 text-sm">
+                  <p className="text-gray-200">Profile completion: <span className="text-violet-200">{profileCompletionValue}%</span></p>
+                  <p className="text-gray-200">Remaining slots this cycle: <span className="text-violet-200">{jobsMatchedUsage.remaining}</span></p>
+                  <p className="text-gray-400">Updating your profile can improve role, location, and skill matching quality before you run this again.</p>
+                </div>
+                <label className="mt-4 flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-4 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={refreshModal.acknowledged}
+                    onChange={(event) =>
+                      setRefreshModal((prev) => ({ ...prev, acknowledged: event.target.checked }))
+                    }
+                    className="mt-1 h-4 w-4 rounded border-white/20 bg-transparent"
+                  />
+                  <span className="text-sm text-gray-200">
+                    I understand that only new jobs will be added, duplicates will be skipped, and additions will stop once my remaining job match limit is reached.
+                  </span>
+                </label>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    onClick={runRefreshMatches}
+                    disabled={!refreshModal.acknowledged || jobsMatchedUsage.remaining <= 0 || profileCompletionValue < 100}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    Run Auto Matching Again
+                  </Button>
+                  <Button type="button" onClick={() => navigate("/profile")} className="bg-white/10 hover:bg-white/20 text-white">
+                    Update Profile
+                  </Button>
+                  <Button type="button" onClick={closeRefreshModal} className="bg-white/10 hover:bg-white/20 text-white">
+                    Cancel
+                  </Button>
+                </div>
+              </>
+            ) : null}
+
+            {refreshModal.status === "loading" ? (
+              <div className="flex flex-col items-center text-center py-6">
+                <div className="relative w-24 h-24 mb-6">
+                  <motion.div
+                    animate={{ rotate: 360 }}
+                    transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+                    className="absolute inset-0 rounded-full border-t-2 border-r-2 border-violet-500/80"
+                  />
+                  <motion.div
+                    animate={{ rotate: -360 }}
+                    transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
+                    className="absolute inset-2 rounded-full border-b-2 border-l-2 border-indigo-400/60"
+                  />
+                  <motion.div
+                    animate={{ scale: [1, 1.2, 1], opacity: [0.7, 1, 0.7] }}
+                    transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute inset-0 flex items-center justify-center"
+                  >
+                    <Sparkles className="w-10 h-10 text-violet-400" />
+                  </motion.div>
+                </div>
+                <h3 className="text-2xl font-bold text-white mb-2">Finding New Matches</h3>
+                <div className="w-full h-2 bg-gray-800 rounded-full overflow-hidden mt-4">
+                  <motion.div
+                    className="h-full bg-gradient-to-r from-violet-500 to-indigo-500"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${refreshModal.progress}%` }}
+                    transition={{ duration: 0.4, ease: "easeOut" }}
+                  />
+                </div>
+                <p className="text-xs text-gray-400 mt-3">{refreshModal.progress}% Complete</p>
+              </div>
+            ) : null}
+
+            {refreshModal.status === "success" ? (
+              <div className="text-center py-4">
+                <div className="w-20 h-20 bg-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-6 border border-emerald-500/30">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-400" />
+                </div>
+                <h3 className="text-2xl font-bold text-white mb-3">Matches Updated</h3>
+                <p className="text-gray-300 mb-6 text-sm">{refreshModal.message}</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button type="button" onClick={closeRefreshModal} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                    Continue
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {refreshModal.status === "error" ? (
+              <div className="text-center py-4">
+                <div className="w-20 h-20 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-6 border border-red-500/30">
+                  <AlertTriangle className="w-10 h-10 text-red-400" />
+                </div>
+                <h3 className="text-2xl font-bold text-white mb-3">Couldn&apos;t Refresh Matches</h3>
+                <p className="text-red-200 mb-6 text-sm">{refreshModal.message}</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button type="button" onClick={runRefreshMatches} className="bg-violet-600 hover:bg-violet-700 text-white">
+                    Try Again
+                  </Button>
+                  <Button type="button" onClick={closeRefreshModal} className="bg-white/10 hover:bg-white/20 text-white">
+                    Close
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

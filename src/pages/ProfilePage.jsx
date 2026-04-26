@@ -10,15 +10,6 @@ import { useConfig } from "@/hooks/useConfig"
 import PhoneInput from "react-phone-input-2"
 import "react-phone-input-2/lib/style.css"
 
-const DEFAULT_LOCATION_OPTIONS = [
-  "Bengaluru",
-  "Hyderabad",
-  "Pune",
-  "Chennai",
-  "Mumbai",
-  "Delhi NCR",
-  "Remote",
-]
 
 const DEFAULT_JOB_TYPE_OPTIONS = [
   "Full-time",
@@ -46,6 +37,13 @@ const normalizeCommaList = (value) =>
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean)
+    .join(", ")
+
+const normalizeCountryCodeList = (value) =>
+  value
+    .split(",")
+    .map((item) => String(item || "").trim().toUpperCase())
+    .filter((item) => /^[A-Z]{2}$/.test(item))
     .join(", ")
 
 const normalizePhone = (value) => (value || "").replace(/\D/g, "")
@@ -89,6 +87,10 @@ const buildSnapshot = (values) => ({
   preferredLocations: Array.isArray(values.preferredLocations) ? [...values.preferredLocations] : [],
   preferredJobTypes: Array.isArray(values.preferredJobTypes) ? [...values.preferredJobTypes] : [],
   preferredWorkModes: Array.isArray(values.preferredWorkModes) ? [...values.preferredWorkModes] : [],
+  preferredCountryCodes: normalizeCountryCodeList(values.preferredCountryCodes || ""),
+  minSalaryUsd: values.minSalaryUsd === "" ? "" : String(values.minSalaryUsd || ""),
+  maxSalaryUsd: values.maxSalaryUsd === "" ? "" : String(values.maxSalaryUsd || ""),
+  jobSearchMaxAgeDays: values.jobSearchMaxAgeDays === "" ? "" : String(values.jobSearchMaxAgeDays || ""),
   resumeUrl: values.resumeUrl || "",
   resumeFileName: values.resumeFileName || "",
   profilePhotoUrl: values.profilePhotoUrl || "",
@@ -112,6 +114,10 @@ export default function ProfilePage() {
     preferredLocations: [],
     preferredJobTypes: [],
     preferredWorkModes: [],
+    preferredCountryCodes: "",
+    minSalaryUsd: "",
+    maxSalaryUsd: "",
+    jobSearchMaxAgeDays: "14",
     resume: null,
     resumeUrl: "",
     resumeFileName: "",
@@ -134,14 +140,15 @@ export default function ProfilePage() {
   })
   const [initialSnapshot, setInitialSnapshot] = useState(null)
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false)
+    const skillsTimer = useRef(null)
+  const rolesTimer = useRef(null)
+  const[activeSuggestionField, setActiveSuggestionField] = useState(null) // 'skills' or 'targetRoles'
+  const[suggestions, setSuggestions] = useState([])
+    const[highlightedIndex, setHighlightedIndex] = useState(-1)
+    const [locationInput, setLocationInput] = useState("")
+  const locationsTimer = useRef(null)
+
   const isSaveAndLeaveRef = useRef(false)
-  const locationOptions = useMemo(() => {
-    const options = Array.isArray(config?.profileOptions?.preferredLocations)
-      ? config.profileOptions.preferredLocations
-      : []
-    const normalized = options.map((item) => String(item || "").trim()).filter(Boolean)
-    return normalized.length > 0 ? normalized : DEFAULT_LOCATION_OPTIONS
-  }, [config?.profileOptions?.preferredLocations])
   const jobTypeOptions = useMemo(() => {
     const options = Array.isArray(config?.profileOptions?.preferredJobTypes)
       ? config.profileOptions.preferredJobTypes
@@ -197,6 +204,21 @@ export default function ProfilePage() {
           preferredLocations: Array.isArray(profile.preferredLocations) ? profile.preferredLocations : [],
           preferredJobTypes: Array.isArray(profile.preferredJobTypes) ? profile.preferredJobTypes : [],
           preferredWorkModes: Array.isArray(profile.preferredWorkModes) ? profile.preferredWorkModes : [],
+          preferredCountryCodes: Array.isArray(profile.preferredCountryCodes)
+            ? profile.preferredCountryCodes.join(", ")
+            : "",
+          minSalaryUsd:
+            profile.minSalaryUsd === null || profile.minSalaryUsd === undefined
+              ? ""
+              : String(profile.minSalaryUsd),
+          maxSalaryUsd:
+            profile.maxSalaryUsd === null || profile.maxSalaryUsd === undefined
+              ? ""
+              : String(profile.maxSalaryUsd),
+          jobSearchMaxAgeDays:
+            profile.jobSearchMaxAgeDays === null || profile.jobSearchMaxAgeDays === undefined
+              ? "14"
+              : String(profile.jobSearchMaxAgeDays),
           resume: null,
           resumeUrl: profile.resumeUrl || "",
           resumeFileName: profile.resumeFileName || "",
@@ -226,6 +248,178 @@ export default function ProfilePage() {
 
     loadProfile()
   }, [isAuthChecking, user?.email, user?.name])
+
+
+
+
+
+  const getLastTerm = (value) => {
+    const parts = value.split(",")
+    return parts[parts.length - 1].trim()
+  }
+
+  const handleSkillsChange = (e) => {
+    const val = e.target.value
+    updateField("skills", val)
+
+    const term = getLastTerm(val)
+
+    // Clear previous timer if user is still typing
+    if (skillsTimer.current) clearTimeout(skillsTimer.current)
+
+    if (term.length >= 2) {
+      // Debounce: Wait 300ms after user stops typing to call API
+      skillsTimer.current = setTimeout(async () => {
+        try {
+          const { response, data } = await apiClient.get(`/api/taxonomy/skills?q=${encodeURIComponent(term)}`)
+          if (response.ok && data.success) {
+            setSuggestions(data.suggestions)
+            setActiveSuggestionField(data.suggestions.length > 0 ? "skills" : null)
+            setHighlightedIndex(-1)
+          }
+        } catch (error) {
+          console.error("Failed to fetch skills", error)
+        }
+      }, 300)
+    } else {
+      setActiveSuggestionField(null)
+      setSuggestions([])
+      setHighlightedIndex(-1)
+    }
+  }
+
+  const handleRolesChange = (e) => {
+    const val = e.target.value
+    updateField("targetRoles", val)
+
+    const term = getLastTerm(val)
+
+    if (rolesTimer.current) clearTimeout(rolesTimer.current)
+
+    if (term.length >= 2) {
+      rolesTimer.current = setTimeout(async () => {
+        try {
+          const { response, data } = await apiClient.get(`/api/taxonomy/roles?q=${encodeURIComponent(term)}`)
+          if (response.ok && data.success) {
+            setSuggestions(data.suggestions)
+            setActiveSuggestionField(data.suggestions.length > 0 ? "targetRoles" : null)
+            setHighlightedIndex(-1)
+          }
+        } catch (error) {
+          console.error("Failed to fetch roles", error)
+        }
+      }, 300)
+    } else {
+      setActiveSuggestionField(null)
+      setSuggestions([])
+      setHighlightedIndex(-1)
+    }
+  }
+const handleLocationChange = (e) => {
+    const val = e.target.value
+    setLocationInput(val)
+
+    if (locationsTimer.current) clearTimeout(locationsTimer.current)
+
+    if (val.length >= 3) {
+      locationsTimer.current = setTimeout(async () => {
+        try {
+          const res = await fetch(
+            `https://api.geoapify.com/v1/geocode/autocomplete?text=${encodeURIComponent(val)}&type=city&format=json&apiKey=${import.meta.env.VITE_GEOAPIFY_KEY}`
+          )
+          const data = await res.json()
+
+          if (data.results) {
+            const uniqueSuggestions =[]
+            const seen = new Set()
+
+            data.results.forEach((item) => {
+
+              const cityName = item.city || item.name
+
+              if (cityName && !seen.has(cityName)) {
+                seen.add(cityName)
+                uniqueSuggestions.push({
+                  display: item.state
+                    ? `${cityName}, ${item.state}, ${item.country}`
+                    : `${cityName}, ${item.country}`, // What the user sees in the dropdown
+                  value: cityName // What actually goes to the Database
+                })
+              }
+            })
+
+            const limitedSuggestions = uniqueSuggestions.slice(0, 7)
+
+            setSuggestions(limitedSuggestions)
+            setActiveSuggestionField(limitedSuggestions.length > 0 ? "locations" : null)
+            setHighlightedIndex(-1)
+          }
+        } catch (error) {
+          console.error("Failed to fetch locations", error)
+        }
+      }, 300)
+    } else {
+      setActiveSuggestionField(null)
+      setSuggestions([])
+      setHighlightedIndex(-1)
+    }
+  }
+
+  const acceptLocation = (locationText) => {
+    if (!form.preferredLocations.includes(locationText)) {
+      updateField("preferredLocations",[...form.preferredLocations, locationText])
+    }
+    setLocationInput("") // Clear input after selection
+    setActiveSuggestionField(null)
+    setSuggestions([])
+    setHighlightedIndex(-1)
+  }
+
+  const removeLocation = (locationToRemove) => {
+    updateField(
+      "preferredLocations",
+      form.preferredLocations.filter((loc) => loc !== locationToRemove)
+    )
+  }
+
+const handleKeyDown = (e, field) => {
+    // If the dropdown isn't open for this field, do nothing
+    if (activeSuggestionField !== field || suggestions.length === 0) return
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault() // Prevents cursor from moving in the input
+      setHighlightedIndex((prev) => (prev < suggestions.length - 1 ? prev + 1 : prev))
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault()
+      setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : 0))
+    } else if (e.key === "Enter" && highlightedIndex >= 0) {
+      e.preventDefault() // Prevents form submission or new line in textarea
+
+      if (field === "locations") {
+        acceptLocation(suggestions[highlightedIndex].value)
+      } else {
+        acceptSuggestion(field, suggestions[highlightedIndex])
+      }
+
+    } else if (e.key === "Escape") {
+      setActiveSuggestionField(null)
+      setHighlightedIndex(-1)
+    }
+  }
+
+  const acceptSuggestion = (field, suggestionText) => {
+    const currentVal = form[field]
+    const parts = currentVal.split(",")
+    parts.pop()
+
+    const newVal = parts.length > 0
+      ? parts.map((p) => p.trim()).join(", ") + `, ${suggestionText}, `
+      : `${suggestionText}, `
+
+    updateField(field, newVal)
+    setActiveSuggestionField(null)
+    setHighlightedIndex(-1) // Reset after selection
+  }
 
   const completion = useMemo(() => {
     let basePoints = 0
@@ -451,6 +645,44 @@ export default function ProfilePage() {
       nextErrors.preferredJobTypes = "Select at least one preferred job type"
     }
 
+    if (form.preferredWorkModes.length === 0) {
+      nextErrors.preferredWorkModes = "Select at least one preferred work mode"
+    }
+
+    const normalizedCountryCodes = normalizeCountryCodeList(form.preferredCountryCodes || "")
+    if (form.preferredCountryCodes.trim() && !normalizedCountryCodes) {
+      nextErrors.preferredCountryCodes = "Use valid 2-letter country codes like IN, US"
+    }
+
+    if (form.minSalaryUsd !== "") {
+      const value = Number(form.minSalaryUsd)
+      if (!Number.isFinite(value) || value < 0) {
+        nextErrors.minSalaryUsd = "Minimum salary must be a valid positive number"
+      }
+    }
+
+    if (form.maxSalaryUsd !== "") {
+      const value = Number(form.maxSalaryUsd)
+      if (!Number.isFinite(value) || value < 0) {
+        nextErrors.maxSalaryUsd = "Maximum salary must be a valid positive number"
+      }
+    }
+
+    if (
+      form.minSalaryUsd !== "" &&
+      form.maxSalaryUsd !== "" &&
+      Number(form.minSalaryUsd) > Number(form.maxSalaryUsd)
+    ) {
+      nextErrors.maxSalaryUsd = "Maximum salary must be greater than or equal to minimum salary"
+    }
+
+    if (form.jobSearchMaxAgeDays !== "") {
+      const value = Number(form.jobSearchMaxAgeDays)
+      if (!Number.isFinite(value) || value < 1 || value > 90) {
+        nextErrors.jobSearchMaxAgeDays = "Recency must be between 1 and 90 days"
+      }
+    }
+
     if (form.profilePhoto && !form.profilePhoto.type.startsWith("image/")) {
       nextErrors.profilePhoto = "Profile photo must be an image file"
     } else if (form.profilePhoto && form.profilePhoto.size > MAX_PROFILE_IMAGE_SIZE_BYTES) {
@@ -500,6 +732,15 @@ export default function ProfilePage() {
       payload.append("preferredLocations", JSON.stringify(form.preferredLocations))
       payload.append("preferredJobTypes", JSON.stringify(form.preferredJobTypes))
       payload.append("preferredWorkModes", JSON.stringify(form.preferredWorkModes))
+      payload.append("preferredCountryCodes", JSON.stringify(
+        normalizeCountryCodeList(form.preferredCountryCodes || "")
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      ))
+      payload.append("minSalaryUsd", form.minSalaryUsd.trim())
+      payload.append("maxSalaryUsd", form.maxSalaryUsd.trim())
+      payload.append("jobSearchMaxAgeDays", form.jobSearchMaxAgeDays.trim())
       payload.append("customProfileAnswers", JSON.stringify(form.customProfileAnswers || {}))
 
       if (form.profilePhoto) {
@@ -534,6 +775,21 @@ export default function ProfilePage() {
         preferredLocations: Array.isArray(profile.preferredLocations) ? profile.preferredLocations : form.preferredLocations,
         preferredJobTypes: Array.isArray(profile.preferredJobTypes) ? profile.preferredJobTypes : form.preferredJobTypes,
         preferredWorkModes: Array.isArray(profile.preferredWorkModes) ? profile.preferredWorkModes : form.preferredWorkModes,
+        preferredCountryCodes: Array.isArray(profile.preferredCountryCodes)
+          ? profile.preferredCountryCodes.join(", ")
+          : form.preferredCountryCodes,
+        minSalaryUsd:
+          profile.minSalaryUsd === null || profile.minSalaryUsd === undefined
+            ? ""
+            : String(profile.minSalaryUsd),
+        maxSalaryUsd:
+          profile.maxSalaryUsd === null || profile.maxSalaryUsd === undefined
+            ? ""
+            : String(profile.maxSalaryUsd),
+        jobSearchMaxAgeDays:
+          profile.jobSearchMaxAgeDays === null || profile.jobSearchMaxAgeDays === undefined
+            ? form.jobSearchMaxAgeDays
+            : String(profile.jobSearchMaxAgeDays),
         profilePhoto: null,
         profilePhotoUrl: profile.profilePhotoUrl || form.profilePhotoUrl,
         resume: null,
@@ -721,60 +977,162 @@ export default function ProfilePage() {
                 </div>
               </div>
 
-              <div className={cardClasses}>
+              <div className={`${cardClasses} relative z-30`}>
                 <div className="flex items-center gap-2 mb-4">
                   <Sparkles className="w-5 h-5 text-violet-400" />
                   <h2 className="text-xl font-semibold text-white">Skills & Role Preferences</h2>
+                  <p className="mt-1 text-xs text-gray-500">(Use the suggested skills and roles for better results in job matching.)</p>
                 </div>
-                <div className="space-y-4">
-                  <div>
+            <div className="space-y-4">
+                  {/* SKILLS FIELD */}
+                  <div className="relative">
                     <label className="block text-sm text-gray-300 mb-2">Skills</label>
                     <textarea
                       className={`${inputClasses} min-h-[90px]`}
                       value={form.skills}
-                      onChange={(e) => updateField("skills", e.target.value)}
+                      onChange={handleSkillsChange}
+                      onKeyDown={(e) => handleKeyDown(e, "skills")}
+                      onBlur={() => setTimeout(() => {
+                        setActiveSuggestionField(null)
+                        setHighlightedIndex(-1)
+                      }, 200)}
                       placeholder="React, Node.js, TypeScript, MongoDB, AWS..."
                     />
+
                     {errors.skills && <p className="mt-1 text-xs text-red-400">{errors.skills}</p>}
+
+                    {/* Skills Dropdown */}
+                    {activeSuggestionField === "skills" && suggestions.length > 0 && (
+                      <ul className="absolute z-[100] w-full mt-1 bg-gray-900 border border-violet-500/50 rounded-xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] max-h-60 overflow-y-auto divide-y divide-gray-800 [&::-webkit-scrollbar]:w-2[&::-webkit-scrollbar-thumb]:bg-violet-500/30 [&::-webkit-scrollbar-thumb]:rounded-full">
+                        {suggestions.map((suggestion, idx) => (
+                          <li
+                            key={idx}
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              acceptSuggestion("skills", suggestion)
+                            }}
+                            className={`px-4 py-2.5 text-sm cursor-pointer transition-colors ${
+                              highlightedIndex === idx
+                                ? "bg-violet-500/30 text-violet-100" // Keyboard focus color
+                                : "text-gray-300 hover:text-violet-200 hover:bg-violet-500/20"
+                            }`}
+                          >
+                            {suggestion}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                  <div>
+
+                  {/* TARGET ROLES FIELD */}
+                  <div className="relative">
                     <label className="block text-sm text-gray-300 mb-2">Target Roles</label>
                     <input
                       className={inputClasses}
                       value={form.targetRoles}
-                      onChange={(e) => updateField("targetRoles", e.target.value)}
+                      onChange={handleRolesChange}
+                      onKeyDown={(e) => handleKeyDown(e, "targetRoles")}
+                      onBlur={() => setTimeout(() => {
+                        setActiveSuggestionField(null)
+                        setHighlightedIndex(-1)
+                      }, 200)}
                       placeholder="Frontend Developer, Full Stack Engineer..."
                     />
                     {errors.targetRoles && <p className="mt-1 text-xs text-red-400">{errors.targetRoles}</p>}
+
+                    {/* Target Roles Dropdown */}
+                    {activeSuggestionField === "targetRoles" && suggestions.length > 0 && (
+                      <ul className="absolute z-[100] w-full mt-1 bg-gray-900 border border-violet-500/50 rounded-xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] max-h-60 overflow-y-auto divide-y divide-gray-800[&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:bg-violet-500/30[&::-webkit-scrollbar-thumb]:rounded-full">
+                        {suggestions.map((suggestion, idx) => (
+                          <li
+                            key={idx}
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              acceptSuggestion("targetRoles", suggestion)
+                            }}
+                            className={`px-4 py-2.5 text-sm cursor-pointer transition-colors ${
+                              highlightedIndex === idx
+                                ? "bg-violet-500/30 text-violet-100" // Keyboard focus color
+                                : "text-gray-300 hover:text-violet-200 hover:bg-violet-500/20"
+                            }`}
+                          >
+                            {suggestion}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
               </div>
 
-              <div className={cardClasses}>
+             <div className={`${cardClasses} relative z-20`}>
                 <div className="flex items-center gap-2 mb-4">
                   <MapPin className="w-5 h-5 text-violet-400" />
                   <h2 className="text-xl font-semibold text-white">Preferred Locations</h2>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {locationOptions.map((location) => {
-                    const selected = form.preferredLocations.includes(location)
-                    return (
-                      <button
+
+                {/* Selected Locations Chips */}
+                {form.preferredLocations.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {form.preferredLocations.map((location) => (
+                      <span
                         key={location}
-                        type="button"
-                        onClick={() => toggleSelection("preferredLocations", location)}
-                        className={`px-3 py-2 text-sm rounded-lg border transition-colors ${
-                          selected
-                            ? "bg-violet-500/20 text-violet-300 border-violet-400"
-                            : "bg-gray-800 text-gray-300 border-gray-700 hover:border-violet-500/60"
-                        }`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-violet-500/20 text-violet-200 border border-violet-400/40"
                       >
                         {location}
-                      </button>
-                    )
-                  })}
+                        <button
+                          type="button"
+                          onClick={() => removeLocation(location)}
+                          className="text-violet-400 hover:text-white hover:bg-violet-500/40 rounded-full p-0.5 transition-colors"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Location Search Input */}
+                <div className="relative">
+                  <input
+                    className={inputClasses}
+                    value={locationInput}
+                    onChange={handleLocationChange}
+                    onKeyDown={(e) => handleKeyDown(e, "locations")}
+                    onBlur={() => setTimeout(() => {
+                      setActiveSuggestionField(null)
+                      setHighlightedIndex(-1)
+                    }, 200)}
+                    placeholder="Type a city to search (e.g. New York)..."
+                  />
+                  {errors.preferredLocations && <p className="mt-2 text-xs text-red-400">{errors.preferredLocations}</p>}
+
+                  {/* Location Dropdown */}
+                  {activeSuggestionField === "locations" && suggestions.length > 0 && (
+                    <ul className="absolute z-[100] w-full mt-1 bg-gray-900 border border-violet-500/50 rounded-xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] max-h-60 overflow-y-auto divide-y divide-gray-800 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:bg-violet-500/30[&::-webkit-scrollbar-thumb]:rounded-full">
+                      {suggestions.map((suggestion, idx) => (
+                        <li
+                          key={idx}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            // Pass only the city name to the array!
+                            acceptLocation(suggestion.value)
+                          }}
+                          className={`px-4 py-2.5 text-sm cursor-pointer transition-colors ${
+                            highlightedIndex === idx
+                              ? "bg-violet-500/30 text-violet-100"
+                              : "text-gray-300 hover:text-violet-200 hover:bg-violet-500/20"
+                          }`}
+                        >
+                          {/* Show the full context (City, State, Country) to the user */}
+                          {suggestion.display}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                {errors.preferredLocations && <p className="mt-2 text-xs text-red-400">{errors.preferredLocations}</p>}
               </div>
 
               <div className={cardClasses}>
@@ -827,6 +1185,67 @@ export default function ProfilePage() {
                       </button>
                     )
                   })}
+                </div>
+                {errors.preferredWorkModes && <p className="mt-2 text-xs text-red-400">{errors.preferredWorkModes}</p>}
+              </div>
+
+              <div className={cardClasses}>
+                <div className="flex items-center gap-2 mb-4">
+                  <Sparkles className="w-5 h-5 text-violet-400" />
+                  <h2 className="text-xl font-semibold text-white">Job Match Preferences</h2>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm text-gray-300 mb-2">Preferred Country Codes</label>
+                    <input
+                      className={inputClasses}
+                      value={form.preferredCountryCodes}
+                      onChange={(e) => updateField("preferredCountryCodes", e.target.value.toUpperCase())}
+                      placeholder="IN, US, AE"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">Optional. Use 2-letter ISO country codes for more accurate matching.</p>
+                    {errors.preferredCountryCodes && <p className="mt-1 text-xs text-red-400">{errors.preferredCountryCodes}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-300 mb-2">Search Recent Jobs From Last</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="90"
+                      className={inputClasses}
+                      value={form.jobSearchMaxAgeDays}
+                      onChange={(e) => updateField("jobSearchMaxAgeDays", e.target.value)}
+                      placeholder="14"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">This keeps automated matching focused on recent openings.</p>
+                    {errors.jobSearchMaxAgeDays && <p className="mt-1 text-xs text-red-400">{errors.jobSearchMaxAgeDays}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-300 mb-2">Minimum Salary in USD</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      className={inputClasses}
+                      value={form.minSalaryUsd}
+                      onChange={(e) => updateField("minSalaryUsd", e.target.value)}
+                      placeholder="e.g. 50000"
+                    />
+                    {errors.minSalaryUsd && <p className="mt-1 text-xs text-red-400">{errors.minSalaryUsd}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-300 mb-2">Maximum Salary in USD</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      className={inputClasses}
+                      value={form.maxSalaryUsd}
+                      onChange={(e) => updateField("maxSalaryUsd", e.target.value)}
+                      placeholder="e.g. 120000"
+                    />
+                    {errors.maxSalaryUsd && <p className="mt-1 text-xs text-red-400">{errors.maxSalaryUsd}</p>}
+                  </div>
                 </div>
               </div>
 

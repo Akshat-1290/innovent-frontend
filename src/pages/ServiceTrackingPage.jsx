@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react"
-import { motion } from "framer-motion"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { motion , AnimatePresence } from "framer-motion"
 import {
   BriefcaseBusiness,
   FileText,
@@ -9,12 +9,23 @@ import {
   AlertTriangle,
   Download,
   ExternalLink,
+  ArrowRight
 } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 import { apiClient } from "@/lib/apiClient"
 import { Button } from "@/components/ui/button"
 import { toast } from "react-hot-toast"
 import { useNavigate } from "react-router-dom"
+
+
+const LOADING_TIPS =[
+  "Our AI is analyzing your profile 🧠...",
+  "Searching for the perfect job matches 🎯...",
+  "Calibrating your resume for ATS systems 📄...",
+  "Setting up your personalized dashboard ⚙️...",
+  "Matching with top-tier companies 🏢...",
+  "Almost there, finalizing details ✨...",
+]
 
 const METRIC_ICONS = {
   jobsMatched: BriefcaseBusiness,
@@ -77,6 +88,7 @@ const EMPTY_TRACKING = {
 const ServiceTrackingPage = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
+   const [loadingTipIndex, setLoadingTipIndex] = useState(0)
   const [subscriptionStatus, setSubscriptionStatus] = useState("")
   const [statusCategory, setStatusCategory] = useState("")
   const [isCheckingAccess, setIsCheckingAccess] = useState(true)
@@ -89,8 +101,28 @@ const ServiceTrackingPage = () => {
     profileCompletion: 0,
   })
   const [requirementsMessage, setRequirementsMessage] = useState("")
-  const [isStartingServices, setIsStartingServices] = useState(false)
+const[showStartupModal, setShowStartupModal] = useState(false)
+  const [startupProgress, setStartupProgress] = useState(0)
+  const [startupStatus, setStartupStatus] = useState("idle") // 'idle', 'loading', 'success', 'error'
+  const [startupMessage, setStartupMessage] = useState("")
+  const[hasJobMatches, setHasJobMatches] = useState(false)
   const [downloadingResumeIndex, setDownloadingResumeIndex] = useState(null)
+  const [showRematchModal, setShowRematchModal] = useState(false)
+  const [rematchStatus, setRematchStatus] = useState("idle")
+  const [rematchProgress, setRematchProgress] = useState(0)
+  const [rematchMessage, setRematchMessage] = useState("")
+  const [rematchAcknowledge, setRematchAcknowledge] = useState(false)
+
+useEffect(() => {
+    let interval
+    if (startupStatus === "loading") {
+      setLoadingTipIndex(0)
+      interval = setInterval(() => {
+        setLoadingTipIndex((prev) => (prev + 1) % LOADING_TIPS.length)
+      }, 3000)
+    }
+    return () => clearInterval(interval)
+  }, [startupStatus])
 
   const progressRows = useMemo(() => {
     return (tracking.limits || []).map((item) => {
@@ -102,73 +134,78 @@ const ServiceTrackingPage = () => {
   }, [tracking.limits])
   const profileCompletionValue = Number(profileReadiness.profileCompletion || 0)
   const canStartServices = profileReadiness.isReady && profileCompletionValue >= 100
-
-  useEffect(() => {
-    let isDisposed = false
-
-    const loadServicesState = async () => {
-      try {
-        setIsCheckingAccess(true)
-
-        const featureAccess = await apiClient.get("/api/subscription/feature-access", { auth: true })
-        if (featureAccess.response.ok && featureAccess.data?.success) {
-          if (isDisposed) return
-          setSubscriptionStatus("active")
-          setStatusCategory("active")
-
-          const trackingResponse = await apiClient.get("/api/services/tracking", { auth: true })
-          if (!trackingResponse.response.ok || !trackingResponse.data?.success) {
-            throw new Error(trackingResponse.data?.message || "Unable to load services tracking")
-          }
-          if (isDisposed) return
-
-          setOnboardingRequired(Boolean(trackingResponse.data.onboardingRequired))
-          setProfileReadiness(
-            trackingResponse.data.profileReadiness || { isReady: true, missingItems: [], profileCompletion: 0 }
-          )
-          if (trackingResponse.data.tracking) {
-            setTracking(trackingResponse.data.tracking)
-            setRequirementsMessage(trackingResponse.data.tracking?.onboarding?.requirementsMessage || "")
-            console.log(trackingResponse.data.tracking)
-          } else {
-            setTracking(EMPTY_TRACKING)
-            setRequirementsMessage("")
-          }
-          return
-        }
-
-        if (featureAccess.response.status === 402) {
-          if (isDisposed) return
-          setSubscriptionStatus(String(featureAccess.data?.subscriptionStatus || "").toLowerCase())
-          setStatusCategory(String(featureAccess.data?.statusCategory || "inactive"))
-          return
-        }
-
-        const fallback = await apiClient.get("/api/subscription/current", { auth: true })
-        if (!fallback.response.ok || !fallback.data?.success) {
-          throw new Error(fallback.data?.message || "Unable to verify subscription access")
-        }
-        if (isDisposed) return
-        setSubscriptionStatus(
-          String(fallback.data?.statusMeta?.normalizedStatus || fallback.data?.subscription?.status || "").toLowerCase()
-        )
-        setStatusCategory(String(fallback.data?.statusMeta?.statusCategory || "inactive"))
-      } catch (error) {
-        if (isDisposed) return
-        console.error("Service access check error:", error)
-        toast.error(error.message || "Unable to verify service access")
-        setSubscriptionStatus("")
-        setStatusCategory("inactive")
-      } finally {
-        if (!isDisposed) setIsCheckingAccess(false)
-      }
+  const jobMatchesUsage = useMemo(() => {
+    const item = (progressRows || []).find((row) => row.key === "jobsMatched")
+    const used = Number(item?.used || 0)
+    const limit = Number(item?.limit || 0)
+    return {
+      used,
+      limit,
+      remaining: Math.max(0, limit - used),
     }
+  }, [progressRows])
 
-    loadServicesState()
-    return () => {
-      isDisposed = true
+  const loadServicesState = useCallback(async ({ silent = false } = {}) => {
+    try {
+      if (!silent) setIsCheckingAccess(true)
+
+      const featureAccess = await apiClient.get("/api/subscription/feature-access", { auth: true })
+      if (featureAccess.response.ok && featureAccess.data?.success) {
+        setSubscriptionStatus("active")
+        setStatusCategory("active")
+
+        const trackingResponse = await apiClient.get("/api/services/tracking", { auth: true })
+        if (!trackingResponse.response.ok || !trackingResponse.data?.success) {
+          throw new Error(trackingResponse.data?.message || "Unable to load services tracking")
+        }
+
+        setOnboardingRequired(Boolean(trackingResponse.data.onboardingRequired))
+        setProfileReadiness(
+          trackingResponse.data.profileReadiness || { isReady: true, missingItems: [], profileCompletion: 0 }
+        )
+        if (trackingResponse.data.tracking) {
+          setTracking(trackingResponse.data.tracking)
+          setRequirementsMessage(trackingResponse.data.tracking?.onboarding?.requirementsMessage || "")
+          setHasJobMatches(
+            Number(trackingResponse.data.tracking?.metrics?.find((item) => item.key === "jobsMatched")?.value || 0) > 0
+          )
+        } else {
+          setTracking(EMPTY_TRACKING)
+          setRequirementsMessage("")
+          setHasJobMatches(false)
+        }
+        return
+      }
+
+      if (featureAccess.response.status === 402) {
+        setSubscriptionStatus(String(featureAccess.data?.subscriptionStatus || "").toLowerCase())
+        setStatusCategory(String(featureAccess.data?.statusCategory || "inactive"))
+        return
+      }
+
+      const fallback = await apiClient.get("/api/subscription/current", { auth: true })
+      if (!fallback.response.ok || !fallback.data?.success) {
+        throw new Error(fallback.data?.message || "Unable to verify subscription access")
+      }
+      setSubscriptionStatus(
+        String(fallback.data?.statusMeta?.normalizedStatus || fallback.data?.subscription?.status || "").toLowerCase()
+      )
+      setStatusCategory(String(fallback.data?.statusMeta?.statusCategory || "inactive"))
+    } catch (error) {
+      console.error("Service access check error:", error)
+      if (!silent) {
+        toast.error(error.message || "Unable to verify service access")
+      }
+      setSubscriptionStatus("")
+      setStatusCategory("inactive")
+    } finally {
+      if (!silent) setIsCheckingAccess(false)
     }
   }, [])
+
+  useEffect(() => {
+    loadServicesState()
+  }, [loadServicesState])
 
   const handleManageSubscription = async () => {
     try {
@@ -185,10 +222,20 @@ const ServiceTrackingPage = () => {
       setIsOpeningManage(false)
     }
   }
-
-  const handleStartServices = async () => {
+const handleStartServices = async () => {
     try {
-      setIsStartingServices(true)
+      setShowStartupModal(true)
+      setStartupStatus("loading")
+      setStartupProgress(0)
+
+      // Simulate a realistic progressive loading bar
+      const progressInterval = setInterval(() => {
+        setStartupProgress((prev) => {
+          if (prev >= 90) return prev
+          return prev + Math.floor(Math.random() * 10) + 5
+        })
+      }, 600)
+
       const { response, data } = await apiClient.post(
         "/api/services/start",
         {
@@ -198,6 +245,8 @@ const ServiceTrackingPage = () => {
         { auth: true }
       )
 
+      clearInterval(progressInterval)
+
       if (!response.ok || !data?.success) {
         if (data?.profileReadiness) {
           setProfileReadiness(data.profileReadiness)
@@ -205,14 +254,90 @@ const ServiceTrackingPage = () => {
         throw new Error(data?.message || "Unable to start services")
       }
 
+      // Finish progress bar
+      setStartupProgress(100)
       setTracking(data.tracking || EMPTY_TRACKING)
-      setOnboardingRequired(false)
-      toast.success("Services started. Your fulfillment dashboard is now active.")
+      console.log("Updated tracking after starting services:", data.tracking)
+      const matchedJobsCount = data.tracking?.metrics?.find(m => m.key === 'jobsMatched')?.value || 0;
+      setHasJobMatches(matchedJobsCount > 0)
+
+      // Delay slightly so user sees the progress bar hit 100%
+      setTimeout(() => {
+        setStartupStatus("success")
+        setStartupMessage(
+          matchedJobsCount > 0
+            ? `Success! We've immediately found ${matchedJobsCount} job matches for your profile.`
+            : "Success! Your services have started. Our system is now scanning for your perfect job matches. It will reach you very soon."
+        )
+      }, 600)
+
     } catch (error) {
       console.error("Start services error:", error)
-      toast.error(error.message || "Unable to start services")
-    } finally {
-      setIsStartingServices(false)
+      setStartupStatus("error")
+      setStartupMessage(error.message || "Something went wrong while starting your services.")
+    }
+  }
+
+  const handleCloseStartupModal = () => {
+    setShowStartupModal(false)
+    if (startupStatus === "success") {
+      setOnboardingRequired(false) // Only clear onboarding if they succeed and close it
+    }
+  }
+
+  const handleOpenRematchModal = () => {
+    setShowRematchModal(true)
+    setRematchStatus("idle")
+    setRematchProgress(0)
+    setRematchMessage("")
+    setRematchAcknowledge(false)
+  }
+
+  const handleCloseRematchModal = () => {
+    if (rematchStatus === "loading") return
+    setShowRematchModal(false)
+  }
+
+  const handleRefreshMatches = async () => {
+    try {
+      setRematchStatus("loading")
+      setRematchProgress(0)
+      setRematchMessage("")
+
+      const progressInterval = setInterval(() => {
+        setRematchProgress((prev) => {
+          if (prev >= 90) return prev
+          return prev + Math.floor(Math.random() * 10) + 5
+        })
+      }, 600)
+
+      const { response, data } = await apiClient.post("/api/services/job-matches/refresh", {}, { auth: true })
+      clearInterval(progressInterval)
+
+      if (!response.ok || !data?.success) {
+        if (data?.profileReadiness) {
+          setProfileReadiness(data.profileReadiness)
+        }
+        if (data?.tracking) {
+          setTracking(data.tracking)
+        }
+        throw new Error(data?.message || "Unable to refresh job matches")
+      }
+
+      setRematchProgress(100)
+      if (data?.tracking) {
+        setTracking(data.tracking)
+      }
+      setHasJobMatches(Number(data?.summary?.total || 0) > 0)
+
+      setTimeout(() => {
+        setRematchStatus("success")
+        setRematchMessage(data?.message || "New job matches have been added.")
+      }, 400)
+    } catch (error) {
+      console.error("Refresh job matches error:", error)
+      setRematchStatus("error")
+      setRematchMessage(error.message || "Something went wrong while refreshing matches.")
     }
   }
 
@@ -253,6 +378,7 @@ const ServiceTrackingPage = () => {
 
   if (isCheckingAccess) {
     return (
+
       <div className="relative min-h-screen bg-gray-900 overflow-hidden pt-24 pb-20">
         <div className="absolute inset-0">
           <div className="absolute top-12 right-8 w-72 h-72 bg-violet-500/12 rounded-full blur-3xl" />
@@ -329,6 +455,148 @@ const ServiceTrackingPage = () => {
   if (onboardingRequired) {
     return (
       <div className="relative min-h-screen bg-gray-900 overflow-hidden pt-24 pb-20">
+       <AnimatePresence>
+          {showStartupModal && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/80 backdrop-blur-md px-4"
+            >
+              {/* Background glows for the modal reacting to state */}
+              <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full blur-[100px] transition-colors duration-700 ${startupStatus === 'success' ? 'bg-emerald-500/20' : startupStatus === 'error' ? 'bg-red-500/20' : 'bg-violet-500/20'}`} />
+              </div>
+
+              <motion.div
+                initial={{ scale: 0.9, y: 20 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.9, y: 20 }}
+                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+                className="relative z-10 w-full max-w-md rounded-3xl border border-white/10 bg-gray-900/95 p-8 shadow-[0_0_40px_-10px_rgba(0,0,0,0.5)] text-center flex flex-col items-center overflow-hidden"
+              >
+                {startupStatus === "loading" && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col items-center w-full">
+                    {/* Spinning Animation */}
+                    <div className="relative w-24 h-24 mb-6">
+                      <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+                        className="absolute inset-0 rounded-full border-t-2 border-r-2 border-violet-500/80"
+                      />
+                      <motion.div
+                        animate={{ rotate: -360 }}
+                        transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
+                        className="absolute inset-2 rounded-full border-b-2 border-l-2 border-indigo-400/60"
+                      />
+                      <motion.div
+                        animate={{ scale: [1, 1.2, 1], opacity:[0.7, 1, 0.7] }}
+                        transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                        className="absolute inset-0 flex items-center justify-center"
+                      >
+                        <Sparkles className="w-10 h-10 text-violet-400" />
+                      </motion.div>
+                    </div>
+
+                    <h3 className="text-2xl font-bold text-white mb-2">Initializing Services</h3>
+
+                    {/* Rotating Tips */}
+                    <div className="h-8 mb-8 overflow-hidden relative w-full">
+                      <AnimatePresence mode="wait">
+                        <motion.p
+                          key={loadingTipIndex}
+                          initial={{ y: 20, opacity: 0 }}
+                          animate={{ y: 0, opacity: 1 }}
+                          exit={{ y: -20, opacity: 0 }}
+                          transition={{ duration: 0.3 }}
+                          className="text-sm font-medium text-violet-200 absolute inset-0 flex items-center justify-center"
+                        >
+                          {LOADING_TIPS[loadingTipIndex]}
+                        </motion.p>
+                      </AnimatePresence>
+                    </div>
+
+                    {/* Real Progressive Loading Bar */}
+                    <div className="w-full h-2 bg-gray-800 rounded-full overflow-hidden relative">
+                      <motion.div
+                        className="absolute top-0 left-0 h-full bg-gradient-to-r from-violet-500 to-indigo-500"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${startupProgress}%` }}
+                        transition={{ duration: 0.4, ease: "easeOut" }}
+                      />
+                    </div>
+                    <p className="text-xs text-gray-400 mt-3">{startupProgress}% Complete</p>
+                  </motion.div>
+                )}
+
+                {startupStatus === "success" && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="flex flex-col items-center w-full"
+                  >
+                    <div className="w-20 h-20 bg-emerald-500/20 rounded-full flex items-center justify-center mb-6 border border-emerald-500/30">
+                      <CheckCircle2 className="w-10 h-10 text-emerald-400" />
+                    </div>
+                    <h3 className="text-2xl font-bold text-white mb-3">You&apos;re All Set!</h3>
+                    <p className="text-gray-300 mb-8 text-sm px-2">
+                      {startupMessage}
+                    </p>
+
+                    <div className="flex flex-col w-full gap-3">
+                      {hasJobMatches ? (
+                        <Button
+                          onClick={() => navigate("/services/job-matches")}
+                          className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white border-0"
+                        >
+                          View Job Matches <ArrowRight className="w-4 h-4 ml-2" />
+                        </Button>
+                      ) : null}
+                      <Button
+                        onClick={handleCloseStartupModal}
+                        variant={hasJobMatches ? "outline" : "default"}
+                        className={`w-full ${hasJobMatches ? 'border-white/20 text-black hover:bg-white/10' : 'bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white border-0'}`}
+                      >
+                        Go to Fulfillment Dashboard
+                      </Button>
+                    </div>
+                  </motion.div>
+                )}
+
+                {startupStatus === "error" && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="flex flex-col items-center w-full"
+                  >
+                    <div className="w-20 h-20 bg-red-500/20 rounded-full flex items-center justify-center mb-6 border border-red-500/30">
+                      <AlertTriangle className="w-10 h-10 text-red-400" />
+                    </div>
+                    <h3 className="text-2xl font-bold text-white mb-3">Oops!</h3>
+                    <p className="text-red-200 mb-8 text-sm px-2">
+                      {startupMessage}
+                    </p>
+
+                    <div className="flex w-full gap-3">
+                      <Button
+                        onClick={handleCloseStartupModal}
+                        className="w-full bg-white/10 hover:bg-white/20 text-white border-0"
+                      >
+                        Close
+                      </Button>
+                      <Button
+                        onClick={handleStartServices}
+                        className="w-full bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white border-0"
+                      >
+                        Try Again
+                      </Button>
+                    </div>
+                  </motion.div>
+                )}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <div className="absolute inset-0">
           <div className="absolute top-12 right-8 w-72 h-72 bg-violet-500/12 rounded-full blur-3xl" />
           <div className="absolute bottom-8 left-8 w-80 h-80 bg-indigo-500/12 rounded-full blur-3xl" />
@@ -391,14 +659,14 @@ const ServiceTrackingPage = () => {
                   Complete Profile First
                 </Button>
               ) : (
-                <Button
-                  type="button"
-                  onClick={handleStartServices}
-                  disabled={isStartingServices}
-                  className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white"
-                >
-                  {isStartingServices ? "Starting..." : "Start Services"}
-                </Button>
+               <Button
+  type="button"
+  onClick={handleStartServices}
+  disabled={startupStatus === "loading"}
+  className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white"
+>
+  {startupStatus === "loading" ? "Starting..." : "Start Services"}
+</Button>
               )}
               <Button
                 type="button"
@@ -490,6 +758,50 @@ const ServiceTrackingPage = () => {
             )
           })}
         </section>
+
+        {jobMatchesUsage.limit > 0 ? (
+          <section className="mt-6">
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-white">Need More Matches?</p>
+                  <p className="text-sm text-gray-300 mt-1">
+                    You have {jobMatchesUsage.remaining} of {jobMatchesUsage.limit} job match slots remaining in this cycle.
+                  </p>
+                  <p className="text-xs text-gray-400 mt-2">
+                    We&apos;ll use your latest profile, avoid duplicates, and only add up to your remaining limit.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  {jobMatchesUsage.remaining > 0 ? (
+                    <Button
+                      type="button"
+                      onClick={handleOpenRematchModal}
+                      className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white"
+                    >
+                      Find More Matches
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      disabled
+                      className="bg-white/10 text-gray-400"
+                    >
+                      Match Limit Reached
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    onClick={() => navigate("/profile")}
+                    className="bg-white/10 hover:bg-white/20 text-white"
+                  >
+                    Update Profile
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         <section className="mt-6">
           <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
@@ -628,6 +940,141 @@ const ServiceTrackingPage = () => {
           )}
         </section>
       </div>
+
+      <AnimatePresence>
+        {showRematchModal ? (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/80 backdrop-blur-md px-4"
+          >
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full blur-[100px] transition-colors duration-700 ${rematchStatus === "success" ? "bg-emerald-500/20" : rematchStatus === "error" ? "bg-red-500/20" : "bg-violet-500/20"}`} />
+            </div>
+            <motion.div
+              initial={{ scale: 0.94, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.94, y: 20 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="relative z-10 w-full max-w-xl rounded-3xl border border-white/10 bg-gray-900/95 p-8 shadow-[0_0_40px_-10px_rgba(0,0,0,0.5)]"
+            >
+              {rematchStatus === "idle" ? (
+                <div>
+                  <h3 className="text-2xl font-bold text-white">Find More Job Matches</h3>
+                  <p className="text-sm text-gray-300 mt-3">
+                    We&apos;ll run another automatic search using your latest profile and add only new matches to this cycle.
+                  </p>
+                  <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4 space-y-2 text-sm">
+                    <p className="text-gray-200">Profile completion: <span className="text-violet-200">{profileCompletionValue}%</span></p>
+                    <p className="text-gray-200">Remaining match slots: <span className="text-violet-200">{jobMatchesUsage.remaining}</span></p>
+                    <p className="text-gray-400">Keeping your profile updated helps us find stronger role, skill, and location matches.</p>
+                  </div>
+                  <label className="mt-5 flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-4 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={rematchAcknowledge}
+                      onChange={(event) => setRematchAcknowledge(event.target.checked)}
+                      className="mt-1 h-4 w-4 rounded border-white/20 bg-transparent"
+                    />
+                    <span className="text-sm text-gray-200">
+                      I understand that new job matches will be added to my current cycle only up to my remaining limit, and duplicate jobs will not be added.
+                    </span>
+                  </label>
+                  <div className="mt-6 flex flex-wrap gap-3">
+                    <Button
+                      type="button"
+                      onClick={handleRefreshMatches}
+                      disabled={!rematchAcknowledge || jobMatchesUsage.remaining <= 0 || profileCompletionValue < 100}
+                      className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white"
+                    >
+                      Run Auto Matching Again
+                    </Button>
+                    <Button type="button" onClick={() => navigate("/profile")} className="bg-white/10 hover:bg-white/20 text-white">
+                      Update Profile
+                    </Button>
+                    <Button type="button" onClick={handleCloseRematchModal} className="bg-white/10 hover:bg-white/20 text-white">
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {rematchStatus === "loading" ? (
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative w-24 h-24 mb-6">
+                    <motion.div
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+                      className="absolute inset-0 rounded-full border-t-2 border-r-2 border-violet-500/80"
+                    />
+                    <motion.div
+                      animate={{ rotate: -360 }}
+                      transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
+                      className="absolute inset-2 rounded-full border-b-2 border-l-2 border-indigo-400/60"
+                    />
+                    <motion.div
+                      animate={{ scale: [1, 1.2, 1], opacity: [0.7, 1, 0.7] }}
+                      transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                      className="absolute inset-0 flex items-center justify-center"
+                    >
+                      <Sparkles className="w-10 h-10 text-violet-400" />
+                    </motion.div>
+                  </div>
+                  <h3 className="text-2xl font-bold text-white mb-2">Finding New Matches</h3>
+                  <p className="text-sm text-violet-200 mb-6">Checking fresh opportunities against your profile and current plan availability.</p>
+                  <div className="w-full h-2 bg-gray-800 rounded-full overflow-hidden">
+                    <motion.div
+                      className="h-full bg-gradient-to-r from-violet-500 to-indigo-500"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${rematchProgress}%` }}
+                      transition={{ duration: 0.4, ease: "easeOut" }}
+                    />
+                  </div>
+                  <p className="text-xs text-gray-400 mt-3">{rematchProgress}% Complete</p>
+                </div>
+              ) : null}
+
+              {rematchStatus === "success" ? (
+                <div className="flex flex-col items-center text-center">
+                  <div className="w-20 h-20 bg-emerald-500/20 rounded-full flex items-center justify-center mb-6 border border-emerald-500/30">
+                    <CheckCircle2 className="w-10 h-10 text-emerald-400" />
+                  </div>
+                  <h3 className="text-2xl font-bold text-white mb-3">Matches Updated</h3>
+                  <p className="text-gray-300 mb-8 text-sm px-2">{rematchMessage}</p>
+                  <div className="flex flex-wrap gap-3">
+                    <Button type="button" onClick={() => navigate("/services/job-matches")} className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white">
+                      View Job Matches
+                    </Button>
+                    <Button type="button" onClick={handleCloseRematchModal} className="bg-white/10 hover:bg-white/20 text-white">
+                      Stay on Dashboard
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {rematchStatus === "error" ? (
+                <div className="flex flex-col items-center text-center">
+                  <div className="w-20 h-20 bg-red-500/20 rounded-full flex items-center justify-center mb-6 border border-red-500/30">
+                    <AlertTriangle className="w-10 h-10 text-red-400" />
+                  </div>
+                  <h3 className="text-2xl font-bold text-white mb-3">Couldn&apos;t Refresh Matches</h3>
+                  <p className="text-red-200 mb-8 text-sm px-2">{rematchMessage}</p>
+                  <div className="flex flex-wrap gap-3">
+                    <Button type="button" onClick={handleRefreshMatches} className="bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white">
+                      Try Again
+                    </Button>
+                    <Button type="button" onClick={handleCloseRematchModal} className="bg-white/10 hover:bg-white/20 text-white">
+                      Close
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
     </div>
   )
 }
