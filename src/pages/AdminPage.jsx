@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react"
+﻿import { useState, useEffect, useRef, useCallback } from "react"
 import { motion } from "framer-motion"
 import { Navigate, useLocation, useNavigate } from "react-router-dom"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -28,6 +28,7 @@ import AdminSiteConfigSection from "@/pages/admin/sections/AdminSiteConfigSectio
 import AdminProfileQuestionsSection from "@/pages/admin/sections/AdminProfileQuestionsSection"
 import AdminUsersSection from "@/pages/admin/sections/AdminUsersSection"
 import AdminServicesSection from "@/pages/admin/sections/AdminServicesSection"
+import AdminTheirstackSearchSection from "@/pages/admin/sections/AdminTheirstackSearchSection"
 import AdminAssetsSection from "@/pages/admin/sections/AdminAssetsSection"
 import AdminSupportSection from "@/pages/admin/sections/AdminSupportSection"
 import AdminAnalyticsSection from "@/pages/admin/sections/AdminAnalyticsSection"
@@ -108,6 +109,7 @@ const ADMIN_SECTION_TO_TAB = {
   quotes: "quotes",
   users: "users",
   services: "services",
+  "job-search": "jobSearch",
   subscriptions: "subscriptionPlans",
   "profile-questions": "profileQuestions",
   jobs: "jobs",
@@ -123,6 +125,7 @@ const ADMIN_TAB_TO_SECTION = {
   quotes: "quotes",
   users: "users",
   services: "services",
+  jobSearch: "job-search",
   subscriptionPlans: "subscriptions",
   profileQuestions: "profile-questions",
   jobs: "jobs",
@@ -138,6 +141,7 @@ const ADMIN_TAB_META = {
   quotes: { label: "Quotes", icon: Quote },
   users: { label: "Users", icon: Users },
   services: { label: "Services", icon: Sparkles },
+  jobSearch: { label: "Job Search", icon: Briefcase },
   subscriptionPlans: { label: "Subscription Plans", icon: CreditCard },
   profileQuestions: { label: "Profile Questions", icon: CheckCircle2 },
   jobs: { label: "Job Listings", icon: Briefcase },
@@ -1044,6 +1048,7 @@ export default function AdminPage() {
               navigateToUserServices={navigateToUserServices}
               navigateToUsersList={navigateToUsersList}
             />
+            <AdminTheirstackSearchSection />
             <AdminSupportSection
               selectedTicketId={selectedSupportTicketId}
               navigateToSupportList={navigateToSupportList}
@@ -1115,3 +1120,6 @@ export default function AdminPage() {
     </div>
   )
 }
+
+
+

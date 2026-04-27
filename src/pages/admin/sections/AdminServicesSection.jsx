@@ -66,14 +66,23 @@ const toLinksText = (links) =>
 const createEmptyJobForm = () => ({
   roleTitle: "",
   companyName: "",
+  externalJobId: "",
   location: "",
   jobType: "",
   workMode: "",
+  isRemote: false,
+  isHybrid: false,
+  easyApply: false,
   source: "",
   matchStatus: "shared",
   fitScore: "",
+  seniority: "",
   salaryRange: "",
+  salaryCurrency: "USD",
+  minAnnualSalaryUsd: "",
+  maxAnnualSalaryUsd: "",
   postedAt: "",
+  description: "",
   notes: "",
   links: "",
   timelineText: "",
@@ -355,17 +364,26 @@ export default function AdminServicesSection({
       const { response, data } = await apiClient.post(
         "/api/admin/services/job-matches",
         {
-          userIds: [targetUserId],
+           userIds: [targetUserId],
           roleTitle: jobForm.roleTitle.trim(),
           companyName: jobForm.companyName.trim(),
+          externalJobId: jobForm.externalJobId.trim(),
           location: jobForm.location.trim(),
           jobType: jobForm.jobType.trim(),
           workMode: jobForm.workMode.trim(),
+          isRemote: jobForm.isRemote,
+          isHybrid: jobForm.isHybrid,
+          easyApply: jobForm.easyApply,
           source: jobForm.source.trim(),
           matchStatus: jobForm.matchStatus,
           fitScore: jobForm.fitScore === "" ? null : Number(jobForm.fitScore),
+          seniority: jobForm.seniority.trim(),
           salaryRange: jobForm.salaryRange.trim(),
+          salaryCurrency: jobForm.salaryCurrency.trim(),
+          minAnnualSalaryUsd: jobForm.minAnnualSalaryUsd === "" ? null : Number(jobForm.minAnnualSalaryUsd),
+          maxAnnualSalaryUsd: jobForm.maxAnnualSalaryUsd === "" ? null : Number(jobForm.maxAnnualSalaryUsd),
           postedAt: jobForm.postedAt ? new Date(jobForm.postedAt).toISOString() : null,
+          description: jobForm.description.trim(),
           notes: jobForm.notes.trim(),
           links: parseLinksInput(jobForm.links),
           timelineText: jobForm.timelineText.trim(),
@@ -743,27 +761,71 @@ export default function AdminServicesSection({
                     className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   />
                   <input
+                    value={jobForm.externalJobId}
+                    onChange={(e) => setJobForm((prev) => ({ ...prev, externalJobId: e.target.value }))}
+                    placeholder="External Job ID (Optional)"
+                    className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
+                  />
+                  <input
                     value={jobForm.location}
                     onChange={(e) => setJobForm((prev) => ({ ...prev, location: e.target.value }))}
                     placeholder="Location"
                     className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   />
+
+                  {/* Toggles Row */}
+                  <div className="sm:col-span-2 flex items-center gap-4 px-2 py-1 rounded-lg border border-white/10 bg-gray-900/20">
+                    <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={jobForm.isRemote}
+                        onChange={(e) => setJobForm((prev) => ({ ...prev, isRemote: e.target.checked }))}
+                        className="rounded border-white/20 bg-gray-800 text-violet-500 focus:ring-violet-400/60"
+                      />
+                      Remote
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={jobForm.isHybrid}
+                        onChange={(e) => setJobForm((prev) => ({ ...prev, isHybrid: e.target.checked }))}
+                        className="rounded border-white/20 bg-gray-800 text-violet-500 focus:ring-violet-400/60"
+                      />
+                      Hybrid
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={jobForm.easyApply}
+                        onChange={(e) => setJobForm((prev) => ({ ...prev, easyApply: e.target.checked }))}
+                        className="rounded border-white/20 bg-gray-800 text-violet-500 focus:ring-violet-400/60"
+                      />
+                      Easy Apply
+                    </label>
+                  </div>
+
                   <input
                     value={jobForm.source}
                     onChange={(e) => setJobForm((prev) => ({ ...prev, source: e.target.value }))}
-                    placeholder="Source"
+                    placeholder="Source URL / Platform"
+                    className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
+                  />
+                  <input
+                    value={jobForm.seniority}
+                    onChange={(e) => setJobForm((prev) => ({ ...prev, seniority: e.target.value }))}
+                    placeholder="Seniority (e.g., Mid-level)"
                     className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   />
                   <input
                     value={jobForm.jobType}
                     onChange={(e) => setJobForm((prev) => ({ ...prev, jobType: e.target.value }))}
-                    placeholder="Job Type"
+                    placeholder="Job Type (e.g., Full-time)"
                     className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   />
                   <input
                     value={jobForm.workMode}
                     onChange={(e) => setJobForm((prev) => ({ ...prev, workMode: e.target.value }))}
-                    placeholder="Work Mode"
+                    placeholder="Work Mode (e.g., On-site)"
                     className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   />
                   <select
@@ -772,7 +834,6 @@ export default function AdminServicesSection({
                     className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   >
                     <option value="shared">Shared</option>
-                    <option value="matched">Matched</option>
                     <option value="shortlisted">Shortlisted</option>
                     <option value="archived">Archived</option>
                   </select>
@@ -785,19 +846,50 @@ export default function AdminServicesSection({
                     placeholder="Fit Score (0-100)"
                     className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   />
+
+                  {/* Salary Block */}
+                  <input
+                    value={jobForm.salaryCurrency}
+                    onChange={(e) => setJobForm((prev) => ({ ...prev, salaryCurrency: e.target.value }))}
+                    placeholder="Currency (e.g., USD)"
+                    className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
+                  />
                   <input
                     value={jobForm.salaryRange}
                     onChange={(e) => setJobForm((prev) => ({ ...prev, salaryRange: e.target.value }))}
-                    placeholder="Salary Range"
+                    placeholder="Salary Range Text"
+                    className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
+                  />
+                  <input
+                    type="number"
+                    value={jobForm.minAnnualSalaryUsd}
+                    onChange={(e) => setJobForm((prev) => ({ ...prev, minAnnualSalaryUsd: e.target.value }))}
+                    placeholder="Min Salary (USD)"
+                    className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
+                  />
+                  <input
+                    type="number"
+                    value={jobForm.maxAnnualSalaryUsd}
+                    onChange={(e) => setJobForm((prev) => ({ ...prev, maxAnnualSalaryUsd: e.target.value }))}
+                    placeholder="Max Salary (USD)"
                     className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   />
                   <input
                     type="datetime-local"
                     value={jobForm.postedAt}
                     onChange={(e) => setJobForm((prev) => ({ ...prev, postedAt: e.target.value }))}
-                    className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-400/60"
+                    className="h-10 sm:col-span-2 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                   />
                 </div>
+
+                {/* Description Textarea */}
+                <textarea
+                  rows={3}
+                  value={jobForm.description}
+                  onChange={(e) => setJobForm((prev) => ({ ...prev, description: e.target.value }))}
+                  placeholder="Full Job Description (optional)"
+                  className="w-full rounded-lg border border-white/20 bg-gray-900/40 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
+                />
                 <textarea
                   rows={2}
                   value={jobForm.notes}
@@ -1083,6 +1175,7 @@ export default function AdminServicesSection({
                       <Button
                         onClick={() => {
                           if (isUserFocused) {
+                             setApplicationMode("update")
                             setSelectedApplicationId(item.id || "")
                             hydrateApplicationForm(item)
                             return

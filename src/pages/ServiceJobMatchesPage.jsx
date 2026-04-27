@@ -376,10 +376,10 @@ const ServiceJobMatchesPage = () => {
           </article>
           <article className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <div className="flex items-center justify-between">
-              <p className="text-sm text-gray-300">Matched</p>
+              <p className="text-sm text-gray-300">Archived</p>
               <Target className="w-5 h-5 text-sky-300" />
             </div>
-            <p className="text-3xl font-bold text-white mt-2">{Number(summary.matched || 0)}</p>
+            <p className="text-3xl font-bold text-white mt-2">{Number(summary.archived || 0)}</p>
           </article>
           <article className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <div className="flex items-center justify-between">
