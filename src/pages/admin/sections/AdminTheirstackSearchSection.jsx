@@ -54,6 +54,7 @@ const createEmptyMatchState = () => ({
   selectedUserStats: null,
   statsError: "",
   isMatching: false,
+  fitScore: "",
 })
 
 const splitInput = (value) =>
@@ -263,6 +264,13 @@ export default function AdminTheirstackSearchSection() {
           notes: previewMode ? "Curated by admin from preview-mode job search." : "Curated by admin from job search.",
           links: Array.isArray(job.links) ? job.links : [],
           timelineText: "Opportunity curated and shared by the Innovent team.",
+          fitScore: matchState.fitScore ? Number(matchState.fitScore) : null,
+          keywordSlugs: Array.isArray(job.keywordSlugs) ? job.keywordSlugs : [],
+          technologySlugs: Array.isArray(job.technologySlugs) ? job.technologySlugs : [],
+          hiringTeam: Array.isArray(job.hiringTeam) ? job.hiringTeam : [],
+          companyDetails: job.companyDetails || {},
+          companyDomain: job.companyDomain || "",
+          hasBlurredData: Boolean(job.hasBlurredData),
         },
         { auth: true },
       )
@@ -366,7 +374,7 @@ export default function AdminTheirstackSearchSection() {
               </div>
               <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
                 <h4 className="text-lg font-semibold text-white">Selected User Service Capacity</h4>
-                {!matchState.selectedUserId ? <p className="text-sm text-gray-400">Select a user to inspect remaining job match slots.</p> : matchState.statsError ? <div className="rounded-lg border border-rose-300/30 bg-rose-500/10 px-3 py-3 text-sm text-rose-100">{matchState.statsError}</div> : matchState.selectedUserStats ? <><div className="rounded-lg border border-white/10 bg-gray-900/35 p-3 space-y-1 text-sm text-gray-300"><p><span className="text-gray-500">Plan:</span> {matchState.selectedUserStats.planName || "N/A"}</p><p><span className="text-gray-500">Cycle:</span> {matchState.selectedUserStats.cycleKey || "N/A"}</p><p><span className="text-gray-500">Status:</span> {matchState.selectedUserStats.status || "N/A"}</p></div><div className="rounded-lg border border-emerald-300/30 bg-emerald-500/10 p-4"><p className="text-xs uppercase tracking-wide text-emerald-100">Job Match Usage</p><p className="text-lg font-semibold text-white mt-1">{selectedUserStatsUsage.used} / {selectedUserStatsUsage.limit}</p><p className="text-sm text-emerald-100 mt-1">Remaining slots: {selectedUserStatsUsage.remaining}</p></div><Button onClick={handleMatchToUser} disabled={matchState.isMatching || selectedUserStatsUsage.remaining <= 0 || selectedUserStatsUsage.limit <= 0} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white">{matchState.isMatching ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Matching...</> : "Match Job To Selected User"}</Button></> : <p className="text-sm text-gray-400">Loading user service capacity...</p>}
+                {!matchState.selectedUserId ? <p className="text-sm text-gray-400">Select a user to inspect remaining job match slots.</p> : matchState.statsError ? <div className="rounded-lg border border-rose-300/30 bg-rose-500/10 px-3 py-3 text-sm text-rose-100">{matchState.statsError}</div> : matchState.selectedUserStats ? <><div className="rounded-lg border border-white/10 bg-gray-900/35 p-3 space-y-1 text-sm text-gray-300"><p><span className="text-gray-500">Plan:</span> {matchState.selectedUserStats.planName || "N/A"}</p><p><span className="text-gray-500">Cycle:</span> {matchState.selectedUserStats.cycleKey || "N/A"}</p><p><span className="text-gray-500">Status:</span> {matchState.selectedUserStats.status || "N/A"}</p></div><div className="rounded-lg border border-emerald-300/30 bg-emerald-500/10 p-4"><p className="text-xs uppercase tracking-wide text-emerald-100">Job Match Usage</p><p className="text-lg font-semibold text-white mt-1">{selectedUserStatsUsage.used} / {selectedUserStatsUsage.limit}</p><p className="text-sm text-emerald-100 mt-1">Remaining slots: {selectedUserStatsUsage.remaining}</p></div><input type="number" min="0" max="100" value={matchState.fitScore} onChange={(e) => setMatchState(prev => ({ ...prev, fitScore: e.target.value }))} placeholder="Fit Score (0-100)" className="h-10 w-full rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" /><Button onClick={handleMatchToUser} disabled={matchState.isMatching || selectedUserStatsUsage.remaining <= 0 || selectedUserStatsUsage.limit <= 0} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white">{matchState.isMatching ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Matching...</> : "Match Job To Selected User"}</Button></> : <p className="text-sm text-gray-400">Loading user service capacity...</p>}
               </div>
             </div>
           </div>
