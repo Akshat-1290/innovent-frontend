@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { motion } from "framer-motion"
 import { TabsContent } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
@@ -15,10 +15,26 @@ import {
   X,
 } from "lucide-react"
 
+const EMPLOYMENT_STATUS_OPTIONS = [
+  { value: "", label: "Any employment type" },
+  { value: "full_time", label: "Full-time" },
+  { value: "part_time", label: "Part-time" },
+  { value: "contract", label: "Contract" },
+  { value: "internship", label: "Internship" },
+  { value: "temporary", label: "Temporary" },
+]
+
+const SENIORITY_OPTIONS = [
+  { value: "", label: "Any seniority" },
+  { value: "junior", label: "Junior" },
+  { value: "mid_level", label: "Mid-level" },
+  { value: "senior", label: "Senior" },
+  { value: "staff", label: "Staff" },
+  { value: "c_level", label: "C-level" },
+]
+
 const createInitialFilters = () => ({
   jobTitleOr: "",
-  companyNameOr: "",
-  companyDomainOr: "",
   jobCountryCodeOr: "",
   jobLocationPatternOr: "",
   employmentStatusesOr: "",
@@ -26,8 +42,6 @@ const createInitialFilters = () => ({
   jobSeniorityOr: "",
   postedAtMaxAgeDays: "14",
   remoteMode: "all",
-  minSalaryUsd: "",
-  maxSalaryUsd: "",
 })
 
 const createEmptyMatchState = () => ({
@@ -52,16 +66,12 @@ const buildSearchPayload = (filters, page = 0) => ({
   page,
   postedAtMaxAgeDays: Number(filters.postedAtMaxAgeDays || 14) || 14,
   remoteMode: filters.remoteMode,
-  minSalaryUsd: filters.minSalaryUsd === "" ? undefined : Number(filters.minSalaryUsd),
-  maxSalaryUsd: filters.maxSalaryUsd === "" ? undefined : Number(filters.maxSalaryUsd),
   jobTitleOr: splitInput(filters.jobTitleOr),
-  companyNameOr: splitInput(filters.companyNameOr),
-  companyDomainOr: splitInput(filters.companyDomainOr),
   jobCountryCodeOr: splitInput(filters.jobCountryCodeOr),
   jobLocationPatternOr: splitInput(filters.jobLocationPatternOr),
-  employmentStatusesOr: splitInput(filters.employmentStatusesOr),
+  employmentStatusesOr: filters.employmentStatusesOr ? [filters.employmentStatusesOr] : [],
   jobTechnologySlugOr: splitInput(filters.jobTechnologySlugOr),
-  jobSeniorityOr: splitInput(filters.jobSeniorityOr),
+  jobSeniorityOr: filters.jobSeniorityOr ? [filters.jobSeniorityOr] : [],
 })
 
 const formatDate = (value) => {
@@ -156,13 +166,20 @@ export default function AdminTheirstackSearchSection() {
   const loadUsers = useCallback(async (searchValue = "") => {
     try {
       setMatchState((prev) => ({ ...prev, isLoadingUsers: true }))
-      const params = new URLSearchParams({ page: "1", limit: "12", role: "user" })
+      // Fetch up to 100 users so we don't silently miss anyone
+      const params = new URLSearchParams({ page: "1", limit: "100", role: "user" })
       if (searchValue.trim()) params.set("search", searchValue.trim())
       const { response, data } = await apiClient.get(`/api/admin/users?${params.toString()}`, { auth: true })
       if (!response.ok || !data?.success) {
         throw new Error(data?.message || "Unable to load users")
       }
-      setMatchState((prev) => ({ ...prev, users: Array.isArray(data.users) ? data.users : [], isLoadingUsers: false }))
+      // Exclude users with no subscription plan or whose service hasn't started yet
+      const eligible = (Array.isArray(data.users) ? data.users : []).filter((u) => {
+        const hasPlan = Boolean(u?.subscription?.planName)
+        const serviceStatus = String(u?.serviceSummary?.status || "pending_start").toLowerCase()
+        return hasPlan && serviceStatus !== "pending_start"
+      })
+      setMatchState((prev) => ({ ...prev, users: eligible, isLoadingUsers: false }))
     } catch (error) {
       console.error("Admin user search error:", error)
       toast.error(error.message || "Unable to load users")
@@ -276,18 +293,14 @@ export default function AdminTheirstackSearchSection() {
 
         <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-4">
           <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
-            <input value={filters.jobTitleOr} onChange={(e) => setFilters((prev) => ({ ...prev, jobTitleOr: e.target.value }))} placeholder="Job titles" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
-            <input value={filters.companyNameOr} onChange={(e) => setFilters((prev) => ({ ...prev, companyNameOr: e.target.value }))} placeholder="Company names" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
-            <input value={filters.companyDomainOr} onChange={(e) => setFilters((prev) => ({ ...prev, companyDomainOr: e.target.value }))} placeholder="Company domains" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
+            <input value={filters.jobTitleOr} onChange={(e) => setFilters((prev) => ({ ...prev, jobTitleOr: e.target.value }))} placeholder="Job titles (comma-separated)" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
             <input value={filters.jobCountryCodeOr} onChange={(e) => setFilters((prev) => ({ ...prev, jobCountryCodeOr: e.target.value }))} placeholder="Country codes (US, IN)" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
             <input value={filters.jobLocationPatternOr} onChange={(e) => setFilters((prev) => ({ ...prev, jobLocationPatternOr: e.target.value }))} placeholder="Locations" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
             <input value={filters.jobTechnologySlugOr} onChange={(e) => setFilters((prev) => ({ ...prev, jobTechnologySlugOr: e.target.value }))} placeholder="Technologies" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
-            <input value={filters.employmentStatusesOr} onChange={(e) => setFilters((prev) => ({ ...prev, employmentStatusesOr: e.target.value }))} placeholder="Employment statuses" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
-            <input value={filters.jobSeniorityOr} onChange={(e) => setFilters((prev) => ({ ...prev, jobSeniorityOr: e.target.value }))} placeholder="Seniority" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
+            <select value={filters.employmentStatusesOr} onChange={(e) => setFilters((prev) => ({ ...prev, employmentStatusesOr: e.target.value }))} className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-400/60">{EMPLOYMENT_STATUS_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</select>
+            <select value={filters.jobSeniorityOr} onChange={(e) => setFilters((prev) => ({ ...prev, jobSeniorityOr: e.target.value }))} className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-400/60">{SENIORITY_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</select>
             <input value={filters.postedAtMaxAgeDays} onChange={(e) => setFilters((prev) => ({ ...prev, postedAtMaxAgeDays: e.target.value }))} placeholder="Posted within days" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
             <select value={filters.remoteMode} onChange={(e) => setFilters((prev) => ({ ...prev, remoteMode: e.target.value }))} className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-400/60"><option value="all">Any work mode</option><option value="remote">Remote only</option><option value="onsite">Non-remote only</option></select>
-            <input value={filters.minSalaryUsd} onChange={(e) => setFilters((prev) => ({ ...prev, minSalaryUsd: e.target.value }))} placeholder="Min salary USD" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
-            <input value={filters.maxSalaryUsd} onChange={(e) => setFilters((prev) => ({ ...prev, maxSalaryUsd: e.target.value }))} placeholder="Max salary USD" className="h-10 rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
           </div>
           <div className="flex flex-wrap gap-3">
             <Button onClick={handleSearch} disabled={isSearching} className="bg-gradient-to-r from-violet-500 to-indigo-500 hover:from-violet-600 hover:to-indigo-600 text-white">{isSearching ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Searching...</> : <><Search className="w-4 h-4 mr-2" /> Search Jobs</>}</Button>
@@ -349,7 +362,7 @@ export default function AdminTheirstackSearchSection() {
             <div className="mt-5 grid lg:grid-cols-[1.15fr,0.85fr] gap-5">
               <div className="space-y-4">
                 <input value={matchState.userSearch} onChange={(e) => setMatchState((prev) => ({ ...prev, userSearch: e.target.value }))} placeholder="Search users by name or email" className="h-10 w-full rounded-lg border border-white/20 bg-gray-900/40 px-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60" />
-                <div className="max-h-[360px] space-y-2 overflow-y-auto pr-1">{matchState.isLoadingUsers ? <div className="rounded-lg border border-white/10 bg-gray-900/35 px-4 py-8 text-center text-sm text-gray-400">Loading users...</div> : matchState.users.map((user) => { const active = String(matchState.selectedUserId || "") === String(user._id || ""); return <button key={user._id} type="button" onClick={() => setMatchState((prev) => ({ ...prev, selectedUserId: user._id }))} className={`w-full rounded-lg border px-4 py-3 text-left transition ${active ? "border-emerald-300/40 bg-emerald-500/10" : "border-white/10 bg-gray-900/35 hover:bg-white/5"}`}><p className="text-sm font-medium text-white">{user.name || "Unnamed User"}</p><p className="text-xs text-gray-400 mt-1">{user.email || "No email"}</p></button> })}{!matchState.isLoadingUsers && matchState.users.length === 0 ? <div className="rounded-lg border border-white/10 bg-gray-900/35 px-4 py-8 text-center text-sm text-gray-400">No users found for this search.</div> : null}</div>
+                <div className="max-h-[360px] space-y-2 overflow-y-auto pr-1">{matchState.isLoadingUsers ? <div className="rounded-lg border border-white/10 bg-gray-900/35 px-4 py-8 text-center text-sm text-gray-400">Loading users...</div> : matchState.users.map((user) => { const active = String(matchState.selectedUserId || "") === String(user._id || ""); const planName = user?.subscription?.planName || ""; const serviceStatus = String(user?.serviceSummary?.status || "").replace(/_/g, " "); return <button key={user._id} type="button" onClick={() => setMatchState((prev) => ({ ...prev, selectedUserId: user._id }))} className={`w-full rounded-lg border px-4 py-3 text-left transition ${active ? "border-emerald-300/40 bg-emerald-500/10" : "border-white/10 bg-gray-900/35 hover:bg-white/5"}`}><p className="text-sm font-medium text-white">{user.name || "Unnamed User"}</p><p className="text-xs text-gray-400 mt-0.5">{user.email || "No email"}</p><div className="flex flex-wrap gap-1.5 mt-1.5">{planName ? <span className="text-[10px] px-2 py-0.5 rounded-full border border-violet-300/25 bg-violet-500/10 text-violet-200">{planName}</span> : null}{serviceStatus ? <span className="text-[10px] px-2 py-0.5 rounded-full border border-emerald-300/20 bg-emerald-500/10 text-emerald-200 capitalize">{serviceStatus}</span> : null}</div></button> })}{!matchState.isLoadingUsers && matchState.users.length === 0 ? <div className="rounded-lg border border-white/10 bg-gray-900/35 px-4 py-8 text-center text-sm text-gray-400">No eligible users found. Only users with an active plan and started service are shown.</div> : null}</div>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
                 <h4 className="text-lg font-semibold text-white">Selected User Service Capacity</h4>
