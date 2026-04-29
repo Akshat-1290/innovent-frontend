@@ -89,7 +89,6 @@ const buildSnapshot = (values) => ({
   preferredWorkModes: Array.isArray(values.preferredWorkModes) ? [...values.preferredWorkModes] : [],
   preferredCountryCodes: normalizeCountryCodeList(values.preferredCountryCodes || ""),
   minSalaryUsd: values.minSalaryUsd === "" ? "" : String(values.minSalaryUsd || ""),
-  maxSalaryUsd: values.maxSalaryUsd === "" ? "" : String(values.maxSalaryUsd || ""),
   jobSearchMaxAgeDays: values.jobSearchMaxAgeDays === "" ? "" : String(values.jobSearchMaxAgeDays || ""),
   resumeUrl: values.resumeUrl || "",
   resumeFileName: values.resumeFileName || "",
@@ -116,7 +115,6 @@ export default function ProfilePage() {
     preferredWorkModes: [],
     preferredCountryCodes: "",
     minSalaryUsd: "",
-    maxSalaryUsd: "",
     jobSearchMaxAgeDays: "14",
     resume: null,
     resumeUrl: "",
@@ -661,21 +659,6 @@ const handleKeyDown = (e, field) => {
       }
     }
 
-    if (form.maxSalaryUsd !== "") {
-      const value = Number(form.maxSalaryUsd)
-      if (!Number.isFinite(value) || value < 0) {
-        nextErrors.maxSalaryUsd = "Maximum salary must be a valid positive number"
-      }
-    }
-
-    if (
-      form.minSalaryUsd !== "" &&
-      form.maxSalaryUsd !== "" &&
-      Number(form.minSalaryUsd) > Number(form.maxSalaryUsd)
-    ) {
-      nextErrors.maxSalaryUsd = "Maximum salary must be greater than or equal to minimum salary"
-    }
-
     if (form.jobSearchMaxAgeDays !== "") {
       const value = Number(form.jobSearchMaxAgeDays)
       if (!Number.isFinite(value) || value < 1 || value > 90) {
@@ -739,7 +722,6 @@ const handleKeyDown = (e, field) => {
           .filter(Boolean)
       ))
       payload.append("minSalaryUsd", form.minSalaryUsd.trim())
-      payload.append("maxSalaryUsd", form.maxSalaryUsd.trim())
       payload.append("jobSearchMaxAgeDays", form.jobSearchMaxAgeDays.trim())
       payload.append("customProfileAnswers", JSON.stringify(form.customProfileAnswers || {}))
 
@@ -782,10 +764,6 @@ const handleKeyDown = (e, field) => {
           profile.minSalaryUsd === null || profile.minSalaryUsd === undefined
             ? ""
             : String(profile.minSalaryUsd),
-        maxSalaryUsd:
-          profile.maxSalaryUsd === null || profile.maxSalaryUsd === undefined
-            ? ""
-            : String(profile.maxSalaryUsd),
         jobSearchMaxAgeDays:
           profile.jobSearchMaxAgeDays === null || profile.jobSearchMaxAgeDays === undefined
             ? form.jobSearchMaxAgeDays
@@ -1211,40 +1189,27 @@ const handleKeyDown = (e, field) => {
                     <input
                       type="number"
                       min="1"
-                      max="90"
+                      max="30"
                       className={inputClasses}
                       value={form.jobSearchMaxAgeDays}
                       onChange={(e) => updateField("jobSearchMaxAgeDays", e.target.value)}
-                      placeholder="14"
+                      placeholder="7"
                     />
-                    <p className="mt-1 text-xs text-gray-500">This keeps automated matching focused on recent openings.</p>
+                    <p className="mt-1 text-xs text-gray-500">This keeps automated matching focused on recent openings. Suggested is 7.</p>
                     {errors.jobSearchMaxAgeDays && <p className="mt-1 text-xs text-red-400">{errors.jobSearchMaxAgeDays}</p>}
                   </div>
                   <div>
                     <label className="block text-sm text-gray-300 mb-2">Minimum Salary in USD</label>
                     <input
                       type="number"
-                      min="0"
-                      step="1000"
+                      min="10"
+                      step="10"
                       className={inputClasses}
                       value={form.minSalaryUsd}
                       onChange={(e) => updateField("minSalaryUsd", e.target.value)}
                       placeholder="e.g. 50000"
                     />
                     {errors.minSalaryUsd && <p className="mt-1 text-xs text-red-400">{errors.minSalaryUsd}</p>}
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-300 mb-2">Maximum Salary in USD</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1000"
-                      className={inputClasses}
-                      value={form.maxSalaryUsd}
-                      onChange={(e) => updateField("maxSalaryUsd", e.target.value)}
-                      placeholder="e.g. 120000"
-                    />
-                    {errors.maxSalaryUsd && <p className="mt-1 text-xs text-red-400">{errors.maxSalaryUsd}</p>}
                   </div>
                 </div>
               </div>
