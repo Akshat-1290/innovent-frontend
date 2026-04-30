@@ -71,6 +71,21 @@ const formatSalaryDetails = (match) => {
   return parts.join(" | ") || "Not available"
 }
 const trimList = (items, count = 8) => (Array.isArray(items) ? items.filter(Boolean).slice(0, count) : [])
+const DEFAULT_JOB_MATCH_REQUEST_CONFIG = {
+  perRunCap: 0,
+  remainingCapacity: 0,
+  allowedMax: 0,
+  defaultRequestedCount: 0,
+  requestedThisRun: 0,
+}
+const normalizeRequestedCount = (value, fallbackValue, maxValue) => {
+  const max = Math.max(0, Number(maxValue || 0) || 0)
+  if (max <= 0) return 0
+  const fallback = Math.max(1, Math.min(max, Number(fallbackValue || max) || max))
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback
+  return Math.min(max, Math.max(1, Math.round(parsed)))
+}
 
 const ServiceJobMatchesPage = () => {
   const navigate = useNavigate()
@@ -96,6 +111,8 @@ const ServiceJobMatchesPage = () => {
     used: 0,
     remaining: 0,
   })
+  const [jobMatchRequestConfig, setJobMatchRequestConfig] = useState(DEFAULT_JOB_MATCH_REQUEST_CONFIG)
+  const [requestedRefreshMatches, setRequestedRefreshMatches] = useState(0)
   const [consentModal, setConsentModal] = useState({
     isOpen: false,
     matchId: "",
@@ -130,6 +147,7 @@ const ServiceJobMatchesPage = () => {
       setCurrentCycle(data.currentCycle || null)
       setHistoryCycles(Array.isArray(data.historyCycles) ? data.historyCycles : [])
       setJobsMatchedUsage(data.jobsMatchedUsage || { limit: 0, used: 0, remaining: 0 })
+      setJobMatchRequestConfig(data.jobMatchRequestConfig || DEFAULT_JOB_MATCH_REQUEST_CONFIG)
       setSummary(data.summary || {
         total: 0,
         matched: 0,
@@ -228,6 +246,13 @@ const ServiceJobMatchesPage = () => {
   }
   const profileCompletionValue = Number(profileReadiness.profileCompletion || 0)
   const openRefreshModal = () => {
+    setRequestedRefreshMatches(
+      normalizeRequestedCount(
+        requestedRefreshMatches,
+        jobMatchRequestConfig.defaultRequestedCount || jobsMatchedUsage.remaining,
+        jobMatchRequestConfig.allowedMax || jobsMatchedUsage.remaining,
+      ),
+    )
     setRefreshModal({
       isOpen: true,
       status: "idle",
@@ -255,7 +280,16 @@ const ServiceJobMatchesPage = () => {
         }))
       }, 600)
 
-      const { response, data } = await apiClient.post("/api/services/job-matches/refresh", {}, { auth: true })
+      const requestedMatchCount = normalizeRequestedCount(
+        requestedRefreshMatches,
+        jobMatchRequestConfig.defaultRequestedCount || jobsMatchedUsage.remaining,
+        jobMatchRequestConfig.allowedMax || jobsMatchedUsage.remaining,
+      )
+      const { response, data } = await apiClient.post(
+        "/api/services/job-matches/refresh",
+        { requestedMatchCount },
+        { auth: true }
+      )
       clearInterval(progressInterval)
 
       if (!response.ok || !data?.success) {
@@ -271,12 +305,16 @@ const ServiceJobMatchesPage = () => {
         if (data?.jobsMatchedUsage) {
           setJobsMatchedUsage(data.jobsMatchedUsage)
         }
+        if (data?.jobMatchRequestConfig) {
+          setJobMatchRequestConfig(data.jobMatchRequestConfig)
+        }
         throw new Error(data?.message || "Unable to refresh job matches")
       }
 
       if (data?.currentCycle) setCurrentCycle(data.currentCycle)
       if (data?.summary) setSummary(data.summary)
       if (data?.jobsMatchedUsage) setJobsMatchedUsage(data.jobsMatchedUsage)
+      if (data?.jobMatchRequestConfig) setJobMatchRequestConfig(data.jobMatchRequestConfig)
       setRefreshModal((prev) => ({
         ...prev,
         status: "success",
@@ -721,9 +759,30 @@ const ServiceJobMatchesPage = () => {
                 <p className="text-sm text-gray-300 mt-2">
                   We&apos;ll run automatic matching again using your latest profile and add only new opportunities to your current cycle.
                 </p>
-                <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-4 space-y-2 text-sm">
+                <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-4 space-y-3 text-sm">
                   <p className="text-gray-200">Profile completion: <span className="text-violet-200">{profileCompletionValue}%</span></p>
                   <p className="text-gray-200">Remaining slots this cycle: <span className="text-violet-200">{jobsMatchedUsage.remaining}</span></p>
+                  <p className="text-gray-200">Maximum request this run: <span className="text-violet-200">{jobMatchRequestConfig.allowedMax || jobsMatchedUsage.remaining || 0}</span></p>
+                  <div>
+                    <label className="block text-xs uppercase tracking-wide text-gray-400 mb-2">Matches to request now</label>
+                    <input
+                      type="number"
+                      min={jobMatchRequestConfig.allowedMax > 0 ? 1 : 0}
+                      max={jobMatchRequestConfig.allowedMax > 0 ? jobMatchRequestConfig.allowedMax : 0}
+                      value={jobMatchRequestConfig.allowedMax > 0 ? requestedRefreshMatches : 0}
+                      onChange={(event) =>
+                        setRequestedRefreshMatches(
+                          normalizeRequestedCount(
+                            event.target.value,
+                            jobMatchRequestConfig.defaultRequestedCount || jobsMatchedUsage.remaining,
+                            jobMatchRequestConfig.allowedMax || jobsMatchedUsage.remaining,
+                          ),
+                        )
+                      }
+                      disabled={jobMatchRequestConfig.allowedMax <= 0}
+                      className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 transition-colors disabled:opacity-60"
+                    />
+                  </div>
                   <p className="text-gray-400">Updating your profile can improve role, location, and skill matching quality before you run this again.</p>
                 </div>
                 <label className="mt-4 flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-4 cursor-pointer">
@@ -743,7 +802,7 @@ const ServiceJobMatchesPage = () => {
                   <Button
                     type="button"
                     onClick={runRefreshMatches}
-                    disabled={!refreshModal.acknowledged || jobsMatchedUsage.remaining <= 0 || profileCompletionValue < 100}
+                    disabled={!refreshModal.acknowledged || (jobMatchRequestConfig.allowedMax || 0) <= 0 || profileCompletionValue < 100}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white"
                   >
                     Run Auto Matching Again

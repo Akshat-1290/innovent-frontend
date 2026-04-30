@@ -100,6 +100,7 @@ const createEmptyApplicationForm = () => ({
   submittedBy: "Admin Team",
   resumeVersion: "",
   notes: "",
+  candidateConsentNote: "",
   timelineNote: "",
   links: "",
   evidenceLinks: "",
@@ -219,6 +220,7 @@ export default function AdminServicesSection({
       submittedBy: applicationItem.submittedBy || "Admin Team",
       resumeVersion: applicationItem.resumeVersion || "",
       notes: applicationItem.notes || "",
+      candidateConsentNote: applicationItem.candidateConsentNote || "",
       links: toLinksText(applicationItem.links),
       evidenceLinks: toLinksText(applicationItem.evidenceLinks),
       timelineNote: "",
@@ -1106,6 +1108,12 @@ export default function AdminServicesSection({
                   placeholder="Notes"
                   className="w-full rounded-lg border border-white/20 bg-gray-900/40 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-400/60"
                 />
+                {applicationMode === "update" && applicationForm.candidateConsentNote ? (
+                  <div className="rounded-lg border border-emerald-300/20 bg-emerald-500/10 px-3 py-3">
+                    <p className="text-xs font-medium uppercase tracking-wide text-emerald-200">Candidate Consent Message</p>
+                    <p className="mt-2 text-sm text-emerald-50 whitespace-pre-wrap">{applicationForm.candidateConsentNote}</p>
+                  </div>
+                ) : null}
                 <textarea
                   rows={2}
                   value={applicationForm.timelineNote}

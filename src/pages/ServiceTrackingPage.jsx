@@ -85,6 +85,23 @@ const EMPTY_TRACKING = {
   },
 }
 
+const DEFAULT_JOB_MATCH_REQUEST_CONFIG = {
+  perRunCap: 0,
+  remainingCapacity: 0,
+  allowedMax: 0,
+  defaultRequestedCount: 0,
+  requestedThisRun: 0,
+}
+
+const normalizeRequestedCount = (value, fallbackValue, maxValue) => {
+  const max = Math.max(0, Number(maxValue || 0) || 0)
+  if (max <= 0) return 0
+  const fallback = Math.max(1, Math.min(max, Number(fallbackValue || max) || max))
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback
+  return Math.min(max, Math.max(1, Math.round(parsed)))
+}
+
 const ServiceTrackingPage = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -112,6 +129,9 @@ const[showStartupModal, setShowStartupModal] = useState(false)
   const [rematchProgress, setRematchProgress] = useState(0)
   const [rematchMessage, setRematchMessage] = useState("")
   const [rematchAcknowledge, setRematchAcknowledge] = useState(false)
+  const [jobMatchRequestConfig, setJobMatchRequestConfig] = useState(DEFAULT_JOB_MATCH_REQUEST_CONFIG)
+  const [requestedStartupMatches, setRequestedStartupMatches] = useState(0)
+  const [requestedRematchMatches, setRequestedRematchMatches] = useState(0)
 
 useEffect(() => {
     let interval
@@ -134,6 +154,8 @@ useEffect(() => {
   }, [tracking.limits])
   const profileCompletionValue = Number(profileReadiness.profileCompletion || 0)
   const canStartServices = profileReadiness.isReady && profileCompletionValue >= 100
+  const startRequestMax = Number(jobMatchRequestConfig.allowedMax || 0)
+  const startupDefaultRequestCount = Number(jobMatchRequestConfig.defaultRequestedCount || startRequestMax || 0)
   const jobMatchesUsage = useMemo(() => {
     const item = (progressRows || []).find((row) => row.key === "jobsMatched")
     const used = Number(item?.used || 0)
@@ -163,6 +185,7 @@ useEffect(() => {
         setProfileReadiness(
           trackingResponse.data.profileReadiness || { isReady: true, missingItems: [], profileCompletion: 0 }
         )
+        setJobMatchRequestConfig(trackingResponse.data.jobMatchRequestConfig || DEFAULT_JOB_MATCH_REQUEST_CONFIG)
         if (trackingResponse.data.tracking) {
           setTracking(trackingResponse.data.tracking)
           setRequirementsMessage(trackingResponse.data.tracking?.onboarding?.requirementsMessage || "")
@@ -207,6 +230,16 @@ useEffect(() => {
     loadServicesState()
   }, [loadServicesState])
 
+  useEffect(() => {
+    setRequestedStartupMatches(
+      normalizeRequestedCount(
+        requestedStartupMatches,
+        startupDefaultRequestCount,
+        startRequestMax,
+      ),
+    )
+  }, [requestedStartupMatches, startRequestMax, startupDefaultRequestCount])
+
   const handleManageSubscription = async () => {
     try {
       setIsOpeningManage(true)
@@ -236,11 +269,17 @@ const handleStartServices = async () => {
         })
       }, 600)
 
+      const requestedMatchCount = normalizeRequestedCount(
+        requestedStartupMatches,
+        startupDefaultRequestCount,
+        startRequestMax,
+      )
       const { response, data } = await apiClient.post(
         "/api/services/start",
         {
           requirementsMessage: requirementsMessage.trim(),
           useProfileSnapshot: true,
+          requestedMatchCount,
         },
         { auth: true }
       )
@@ -257,6 +296,7 @@ const handleStartServices = async () => {
       // Finish progress bar
       setStartupProgress(100)
       setTracking(data.tracking || EMPTY_TRACKING)
+      setJobMatchRequestConfig(data.jobMatchRequestConfig || DEFAULT_JOB_MATCH_REQUEST_CONFIG)
       console.log("Updated tracking after starting services:", data.tracking)
       const matchedJobsCount = data.tracking?.metrics?.find(m => m.key === 'jobsMatched')?.value || 0;
       setHasJobMatches(matchedJobsCount > 0)
@@ -291,6 +331,13 @@ const handleStartServices = async () => {
     setRematchProgress(0)
     setRematchMessage("")
     setRematchAcknowledge(false)
+    setRequestedRematchMatches(
+      normalizeRequestedCount(
+        requestedRematchMatches,
+        jobMatchRequestConfig.defaultRequestedCount || jobMatchesUsage.remaining,
+        jobMatchRequestConfig.allowedMax || jobMatchesUsage.remaining,
+      ),
+    )
   }
 
   const handleCloseRematchModal = () => {
@@ -311,7 +358,16 @@ const handleStartServices = async () => {
         })
       }, 600)
 
-      const { response, data } = await apiClient.post("/api/services/job-matches/refresh", {}, { auth: true })
+      const requestedMatchCount = normalizeRequestedCount(
+        requestedRematchMatches,
+        jobMatchRequestConfig.defaultRequestedCount || jobMatchesUsage.remaining,
+        jobMatchRequestConfig.allowedMax || jobMatchesUsage.remaining,
+      )
+      const { response, data } = await apiClient.post(
+        "/api/services/job-matches/refresh",
+        { requestedMatchCount },
+        { auth: true }
+      )
       clearInterval(progressInterval)
 
       if (!response.ok || !data?.success) {
@@ -321,12 +377,18 @@ const handleStartServices = async () => {
         if (data?.tracking) {
           setTracking(data.tracking)
         }
+        if (data?.jobMatchRequestConfig) {
+          setJobMatchRequestConfig(data.jobMatchRequestConfig)
+        }
         throw new Error(data?.message || "Unable to refresh job matches")
       }
 
       setRematchProgress(100)
       if (data?.tracking) {
         setTracking(data.tracking)
+      }
+      if (data?.jobMatchRequestConfig) {
+        setJobMatchRequestConfig(data.jobMatchRequestConfig)
       }
       setHasJobMatches(Number(data?.summary?.total || 0) > 0)
 
@@ -635,6 +697,39 @@ const handleStartServices = async () => {
               ) : (
                 <p className="text-xs text-emerald-200 mt-3">Your profile is ready for service onboarding.</p>
               )}
+            </div>
+
+            <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-4">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                <div className="flex-1">
+                  <label className="block text-sm text-gray-200 mb-2">How many matches should we look for right now?</label>
+                  <input
+                    type="number"
+                    min={startRequestMax > 0 ? 1 : 0}
+                    max={startRequestMax > 0 ? startRequestMax : 0}
+                    value={startRequestMax > 0 ? requestedStartupMatches : 0}
+                    onChange={(event) =>
+                      setRequestedStartupMatches(
+                        normalizeRequestedCount(
+                          event.target.value,
+                          startupDefaultRequestCount,
+                          startRequestMax,
+                        ),
+                      )
+                    }
+                    disabled={startRequestMax <= 0}
+                    className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 transition-colors disabled:opacity-60"
+                  />
+                </div>
+                <div className="sm:max-w-xs">
+                  <p className="text-xs text-violet-200">
+                    This run can request up to {startRequestMax || 0} match{startRequestMax === 1 ? "" : "es"}.
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    You can always request more matches later from the dashboard.
+                  </p>
+                </div>
+              </div>
             </div>
 
             <div className="mt-4">
@@ -965,9 +1060,30 @@ const handleStartServices = async () => {
                   <p className="text-sm text-gray-300 mt-3">
                     We&apos;ll run another automatic search using your latest profile and add only new matches to this cycle.
                   </p>
-                  <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4 space-y-2 text-sm">
+                  <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4 space-y-3 text-sm">
                     <p className="text-gray-200">Profile completion: <span className="text-violet-200">{profileCompletionValue}%</span></p>
                     <p className="text-gray-200">Remaining match slots: <span className="text-violet-200">{jobMatchesUsage.remaining}</span></p>
+                    <p className="text-gray-200">Maximum request this run: <span className="text-violet-200">{jobMatchRequestConfig.allowedMax || jobMatchesUsage.remaining || 0}</span></p>
+                    <div>
+                      <label className="block text-xs uppercase tracking-wide text-gray-400 mb-2">Matches to request now</label>
+                      <input
+                        type="number"
+                        min={jobMatchRequestConfig.allowedMax > 0 ? 1 : 0}
+                        max={jobMatchRequestConfig.allowedMax > 0 ? jobMatchRequestConfig.allowedMax : 0}
+                        value={jobMatchRequestConfig.allowedMax > 0 ? requestedRematchMatches : 0}
+                        onChange={(event) =>
+                          setRequestedRematchMatches(
+                            normalizeRequestedCount(
+                              event.target.value,
+                              jobMatchRequestConfig.defaultRequestedCount || jobMatchesUsage.remaining,
+                              jobMatchRequestConfig.allowedMax || jobMatchesUsage.remaining,
+                            ),
+                          )
+                        }
+                        disabled={jobMatchRequestConfig.allowedMax <= 0}
+                        className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 transition-colors disabled:opacity-60"
+                      />
+                    </div>
                     <p className="text-gray-400">Keeping your profile updated helps us find stronger role, skill, and location matches.</p>
                   </div>
                   <label className="mt-5 flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-4 cursor-pointer">
@@ -985,7 +1101,7 @@ const handleStartServices = async () => {
                     <Button
                       type="button"
                       onClick={handleRefreshMatches}
-                      disabled={!rematchAcknowledge || jobMatchesUsage.remaining <= 0 || profileCompletionValue < 100}
+                      disabled={!rematchAcknowledge || (jobMatchRequestConfig.allowedMax || 0) <= 0 || profileCompletionValue < 100}
                       className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white"
                     >
                       Run Auto Matching Again
