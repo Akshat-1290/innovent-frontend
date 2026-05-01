@@ -493,194 +493,182 @@ const ServiceJobMatchesPage = () => {
             <p className="text-sm text-gray-400">No job matches yet for this cycle.</p>
           ) : (
             <div className="space-y-4 max-h-[34rem] overflow-y-auto -mr-5 pr-5 [scrollbar-width:thin] [scrollbar-color:rgba(167,139,250,0.55)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-violet-300/50 hover:[&::-webkit-scrollbar-thumb]:bg-violet-300/70">
-              {currentMatches.map((match, index) => (
-                <article key={`${match.id}-${index}`} className="rounded-xl border border-white/10 bg-gray-900/40 p-4">
-                  <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
-                    <div>
-                      <p className="text-lg font-semibold text-white">{match.roleTitle || "Role"}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <Building2 className="w-4 h-4 text-gray-400" />
-                        <p className="text-sm text-gray-300">{match.companyName || "Company"}</p>
-                      </div>
-                    </div>
-                    <span className={`text-xs px-2.5 py-1 rounded-full border w-fit ${STATUS_STYLES[match.matchStatus] || STATUS_STYLES.matched}`}>
-                      {getStatusLabel(match.matchStatus)}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className={`text-[11px] px-2 py-1 rounded-full border ${DECISION_STYLES[String(match.candidateDecision || "pending").toLowerCase()] || DECISION_STYLES.pending}`}>
-                      Candidate decision: {String(match.candidateDecision || "pending").replaceAll("_", " ")}
-                    </span>
-                    {match.candidateConsentAt ? (
-                      <span className="text-[11px] text-emerald-200">
-                        Consent at: {formatDate(match.candidateConsentAt)}
-                      </span>
-                    ) : null}
-                  </div>
+             {currentMatches.map((match, index) => (
+  <article key={`${match.id}-${index}`} className="rounded-xl border border-white/10 bg-gray-900/60 overflow-hidden transition-all hover:border-violet-500/30">
+    {/* Header Section */}
+    <div className="p-4 border-b border-white/5 bg-white/[0.02]">
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h3 className="text-lg font-semibold text-white">{match.roleTitle || "Role"}</h3>
+            <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${STATUS_STYLES[match.matchStatus] || STATUS_STYLES.matched}`}>
+              {getStatusLabel(match.matchStatus)}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 mt-1 text-sm text-gray-400">
+            <Building2 className="w-3.5 h-3.5" />
+            <span>{match.companyName || "Company"}</span>
+          </div>
+        </div>
 
-                  <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-xs uppercase tracking-wide text-gray-400">Fit Score</p>
-                      <p className="text-sm font-semibold text-white">
-                        {Number.isFinite(match.fitScore) ? `${match.fitScore}%` : "N/A"}
-                      </p>
-                    </div>
-                    <div className="mt-2 h-2 rounded-full bg-white/10 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full bg-gradient-to-r ${getFitScoreTone(match.fitScore)}`}
-                        style={{ width: `${Math.max(0, Math.min(100, Number(match.fitScore || 0)))}%` }}
-                      />
-                    </div>
-                  </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`text-[11px] px-2 py-1 rounded-md border font-medium ${DECISION_STYLES[String(match.candidateDecision || "pending").toLowerCase()] || DECISION_STYLES.pending}`}>
+            {String(match.candidateDecision || "pending").replaceAll("_", " ")}
+          </span>
+          {match.candidateConsentAt && (
+            <span className="text-[11px] text-emerald-400/80 bg-emerald-400/5 px-2 py-1 rounded-md border border-emerald-400/20">
+              Consented: {formatDate(match.candidateConsentAt)}
+            </span>
+          )}
+        </div>
+      </div>
 
-                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 text-xs">
-                    <p className="text-gray-300"><span className="text-gray-500">Location:</span> {match.location || "N/A"}</p>
-                    <p className="text-gray-300"><span className="text-gray-500">Job Type:</span> {match.jobType || "N/A"}</p>
-                    <p className="text-gray-300"><span className="text-gray-500">Work Mode:</span> {match.workMode || "N/A"}</p>
-                    <p className="text-gray-300"><span className="text-gray-500">Seniority:</span> {match.seniority || "N/A"}</p>
-                    <p className="text-gray-300"><span className="text-gray-500">Shared:</span> {formatDate(match.sharedAt)}</p>
-                    <p className="text-gray-300"><span className="text-gray-500">Posted:</span> {formatDate(match.postedAt)}</p>
-                    <p className="text-gray-300"><span className="text-gray-500">Discovered:</span> {formatDate(match.discoveredAt)}</p>
-                    <p className="text-gray-300"><span className="text-gray-500">Easy Apply:</span> {match.easyApply ? "Yes" : "No / Unknown"}</p>
-                    <p className="text-gray-300 sm:col-span-2"><span className="text-gray-500">Salary:</span> {formatSalaryDetails(match)}</p>
-                  </div>
+      {/* Fit Score Bar - Integrated into Header */}
+      <div className="mt-4 flex items-center gap-4">
+        <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+          <div
+            className={`h-full rounded-full bg-gradient-to-r ${getFitScoreTone(match.fitScore)}`}
+            style={{ width: `${Math.max(0, Math.min(100, Number(match.fitScore || 0)))}%` }}
+          />
+        </div>
+        <span className="text-xs font-bold text-white min-w-[40px] text-right">
+          {Number.isFinite(match.fitScore) ? `${match.fitScore}%` : "N/A"}
+        </span>
+      </div>
+    </div>
 
-                  {match.notes ? (
-                    <div className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3">
-                      <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">Why This Match</p>
-                      <p className="text-sm text-gray-300">{match.notes}</p>
-                    </div>
-                  ) : null}
+    <div className="p-4 space-y-4">
+      {/* Job Quick-Info Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-y-3 gap-x-4 text-[12px]">
+        <div className="flex flex-col gap-1">
+          <span className="text-gray-500 uppercase text-[10px] font-semibold">Location</span>
+          <span className="text-gray-300">{match.location || "N/A"}</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-gray-500 uppercase text-[10px] font-semibold">Job Type</span>
+          <span className="text-gray-300">{match.jobType || "N/A"}</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-gray-500 uppercase text-[10px] font-semibold">Work Mode</span>
+          <span className="text-gray-300">{match.workMode || "N/A"}</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-gray-500 uppercase text-[10px] font-semibold">Seniority</span>
+          <span className="text-gray-300">{match.seniority || "N/A"}</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-gray-500 uppercase text-[10px] font-semibold">Salary</span>
+          <span className="text-gray-300 truncate" title={formatSalaryDetails(match)}>{formatSalaryDetails(match)}</span>
+        </div>
+      </div>
 
-                  {match.description ? (
-                    <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
-                      <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">Job Summary</p>
-                      <p className="text-sm text-gray-300 whitespace-pre-line">
-                        {expandedSummaries[match.id] || String(match.description).length <= 320
-                          ? match.description
-                          : `${String(match.description).slice(0, 320).trim()}...`}
-                      </p>
-                      {String(match.description).length > 320 ? (
-                        <button
-                          type="button"
-                          onClick={() => toggleSummary(match.id)}
-                          className="mt-2 text-xs text-violet-200 hover:text-violet-100 underline underline-offset-4"
-                        >
-                          {expandedSummaries[match.id] ? "Show less" : "Read full summary"}
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
+      {/* Notes & Description Area */}
+      {(match.notes || match.description) && (
+        <div className="space-y-3">
+          {match.notes && (
+            <div className="p-3 rounded-lg bg-violet-500/5 border border-violet-500/10">
+              <p className="text-[10px] uppercase tracking-wide text-violet-400 font-bold mb-1">Why This Match</p>
+              <p className="text-sm text-gray-300">{match.notes}</p>
+            </div>
+          )}
+          {match.description && (
+            <div className="p-3 rounded-lg bg-white/5 border border-white/10">
+              <p className="text-[10px] uppercase tracking-wide text-gray-500 font-bold mb-1">Job Summary</p>
+              <p className="text-sm text-gray-300 whitespace-pre-line">
+                {expandedSummaries[match.id] || String(match.description).length <= 320
+                  ? match.description
+                  : `${String(match.description).slice(0, 320).trim()}...`}
+              </p>
+              {String(match.description).length > 320 && (
+                <button
+                  type="button"
+                  onClick={() => toggleSummary(match.id)}
+                  className="mt-2 text-xs text-violet-400 hover:text-violet-300 underline underline-offset-4"
+                >
+                  {expandedSummaries[match.id] ? "Show less" : "Read full summary"}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
-                  {(trimList(match.technologySlugs).length > 0 || trimList(match.keywordSlugs).length > 0) ? (
-                    <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
-                      {trimList(match.technologySlugs).length > 0 ? (
-                        <div className="rounded-lg border border-white/10 bg-black/20 p-3">
-                          <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Technologies</p>
-                          <div className="flex flex-wrap gap-2">
-                            {trimList(match.technologySlugs).map((item) => (
-                              <span key={`${match.id}-tech-${item}`} className="text-[11px] px-2 py-1 rounded-full border border-violet-300/25 bg-violet-500/10 text-violet-100">
-                                {item}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-                      {trimList(match.keywordSlugs).length > 0 ? (
-                        <div className="rounded-lg border border-white/10 bg-black/20 p-3">
-                          <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Keywords</p>
-                          <div className="flex flex-wrap gap-2">
-                            {trimList(match.keywordSlugs).map((item) => (
-                              <span key={`${match.id}-keyword-${item}`} className="text-[11px] px-2 py-1 rounded-full border border-sky-300/25 bg-sky-500/10 text-sky-100">
-                                {item}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
+      {/* Tech & Keywords */}
+      {(trimList(match.technologySlugs).length > 0 || trimList(match.keywordSlugs).length > 0) && (
+        <div className="flex flex-wrap gap-2">
+          {trimList(match.technologySlugs).map((item) => (
+            <span key={`tech-${item}`} className="text-[10px] px-2 py-0.5 rounded-md bg-violet-500/10 border border-violet-500/20 text-violet-300">
+              {item}
+            </span>
+          ))}
+          {trimList(match.keywordSlugs).map((item) => (
+            <span key={`key-${item}`} className="text-[10px] px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/20 text-sky-300">
+              {item}
+            </span>
+          ))}
+        </div>
+      )}
 
-                  {match.companyDetails ? (
-                    <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
-                      <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Company Snapshot</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 text-xs">
-                        <p className="text-gray-300"><span className="text-gray-500">Industry:</span> {match.companyDetails.industry || "N/A"}</p>
-                        <p className="text-gray-300"><span className="text-gray-500">Country:</span> {match.companyDetails.country || "N/A"}</p>
-                        <p className="text-gray-300"><span className="text-gray-500">Employees:</span> {match.companyDetails.employeeCountRange || formatCompactNumber(match.companyDetails.employeeCount)}</p>
-                        <p className="text-gray-300"><span className="text-gray-500">Recruiting Agency:</span> {match.companyDetails.isRecruitingAgency ? "Yes" : "No"}</p>
-                        <p className="text-gray-300"><span className="text-gray-500">Jobs Open:</span> {formatCompactNumber(match.companyDetails.numJobs)}</p>
-                        <p className="text-gray-300"><span className="text-gray-500">Jobs in 30d:</span> {formatCompactNumber(match.companyDetails.numJobsLast30Days)}</p>
-                        <p className="text-gray-300"><span className="text-gray-500">Domain:</span> {match.companyDetails.domain || "N/A"}</p>
-                        <p className="text-gray-300"><span className="text-gray-500">Blurred:</span> {match.hasBlurredData ? "Yes" : "No"}</p>
-                      </div>
-                    </div>
-                  ) : null}
+      {/* Company Snapshot - Tucked into a subtle box */}
+      {match.companyDetails && (
+        <div className="p-3 rounded-lg bg-black/20 border border-white/5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-[11px]">
+          <div className="flex flex-col gap-1">
+            <span className="text-gray-500">Industry</span>
+            <span className="text-gray-300">{match.companyDetails.industry || "N/A"}</span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-gray-500">Employees</span>
+            <span className="text-gray-300">{match.companyDetails.employeeCountRange || formatCompactNumber(match.companyDetails.employeeCount)}</span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-gray-500">Country</span>
+            <span className="text-gray-300">{match.companyDetails.country || "N/A"}</span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-gray-500">Agency?</span>
+            <span className="text-gray-300">{match.companyDetails.isRecruitingAgency ? "Yes" : "No"}</span>
+          </div>
+        </div>
+      )}
 
-                  {trimList(match.hiringTeam, 4).length > 0 ? (
-                    <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
-                      <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Hiring Team</p>
-                      <div className="space-y-2">
-                        {trimList(match.hiringTeam, 4).map((member, memberIndex) => (
-                          <div key={`${match.id}-hiring-${member.linkedinUrl || member.fullName || memberIndex}`} className="flex items-center justify-between gap-3 text-xs">
-                            <div>
-                              <p className="text-gray-200">{member.fullName || member.firstName || "Hiring contact"}</p>
-                              <p className="text-gray-500">{member.role || "Role not listed"}</p>
-                            </div>
-                            {member.linkedinUrl ? (
-                              <a
-                                href={member.linkedinUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-violet-200 hover:text-violet-100"
-                              >
-                                View
-                              </a>
-                            ) : null}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
+      {/* Footer: Links, Action, Timeline */}
+      <div className="pt-4 border-t border-white/5 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2">
+            {(match.links || []).map((link, idx) => (
+              <a key={idx} href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-xs text-gray-300 hover:bg-white/10 transition-colors">
+                <ExternalLink className="w-3 h-3" /> {link.label || "Link"}
+              </a>
+            ))}
+          </div>
+          {String(match.matchStatus || "").toLowerCase() === "shared" && (
+            <Button
+              type="button"
+              onClick={() => openConsentModal(match)}
+              className="h-8 px-4 text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-900/20"
+            >
+              Consent to Apply
+            </Button>
+          )}
+        </div>
 
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {(match.links || []).map((link, linkIndex) => (
-                      <a
-                        key={`${link.url}-${linkIndex}`}
-                        href={link.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-md border border-violet-300/35 bg-violet-500/10 px-2.5 py-1 text-xs text-violet-100 hover:bg-violet-500/20"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        {link.label || "Open Link"}
-                      </a>
-                    ))}
-                    {String(match.matchStatus || "").toLowerCase() === "shared" ? (
-                      <Button
-                        type="button"
-                        onClick={() => openConsentModal(match)}
-                        className="h-8 px-3 text-xs bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 border border-emerald-300/30"
-                      >
-                        Consent to Apply
-                      </Button>
-                    ) : null}
-                  </div>
-
-                  {(match.timeline || []).length > 0 ? (
-                    <div className="mt-4 rounded-lg border border-white/10 bg-black/20 p-3">
-                      <p className="text-xs uppercase tracking-wide text-gray-400 mb-2">Timeline</p>
-                      <ul className="space-y-2">
-                        {(match.timeline || []).map((entry, entryIndex) => (
-                          <li key={`${entry.text}-${entryIndex}`} className="text-xs text-gray-300">
-                            {formatDate(entry.date)} - {entry.text}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                </article>
+        {(match.timeline || []).length > 0 && (
+          <div className="p-3 rounded-lg bg-black/20 border border-white/5">
+            <p className="text-[10px] uppercase tracking-wide text-gray-500 font-bold mb-2">Timeline</p>
+            <ul className="space-y-2">
+              {match.timeline.map((entry, idx) => (
+                <li key={idx} className="text-xs text-gray-400 flex gap-2">
+                  <span className="text-gray-600 shrink-0">{formatDate(entry.date)}</span>
+                  <span className="text-gray-300">{entry.text}</span>
+                </li>
               ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  </article>
+))}
             </div>
           )}
         </section>
